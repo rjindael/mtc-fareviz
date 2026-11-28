@@ -209,11 +209,37 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
   .brand span { font-size: 18px; }
   .theme-toggle { padding: 5px 9px; font-size: 13px; }
 }
+.sheet-tabs, .sheet-legend, .sheet-toggle { display: none; }
 @media (max-width: 900px) {
-  html, body { height: auto; }
+  html, body { height: 100%; height: 100dvh; overflow: hidden; }
   .layout { flex-direction: column; }
-  .map-wrap { flex: none; height: min(85vw, 70vh); }
-  .panel { width: 100%; border-left: 0; overflow: visible; }
+  .map-wrap { flex: 1 1 auto; min-height: 0; }
+  .map-controls .panel-toggle { display: none; }
+  main.layout.panel-collapsed > .panel { display: flex; }
+  /* bottom sheet */
+  .panel { width: 100%; border-left: 0; border-top: 1px solid var(--line); flex: none; max-height: 58dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .sheet-tabs { display: flex; align-items: stretch; flex: none; border-bottom: 1px solid var(--line); }
+  .sheet-tabs [data-tab] { flex: 1; padding: 12px 8px; border: 0; background: none; font: 500 15px var(--font); color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; }
+  .sheet-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: #105e83; }
+  .sheet-toggle { display: block; position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 56px; height: 32px; padding: 0;
+    border: 1px solid var(--line); border-radius: 16px; background: #fff; font-size: 14px; color: var(--text); cursor: pointer; z-index: 3; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); }
+  .dark .sheet-toggle { background: #1f2227; border-color: #3a3f46; color: #e8eaed; }
+  .map-wrap .map-note { font-size: 8px; }
+  .sheet-plan, .sheet-legend { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .sheet-legend:not([hidden]) { display: block; padding: 12px 16px; }
+  .layout.sheet-min .sheet-plan, .layout.sheet-min .sheet-legend { display: none; }
+  .layout.sheet-min .sheet-tabs [aria-selected="true"] { border-bottom-color: transparent; color: var(--muted); }
+  /* legend inside the sheet: full width, larger rows */
+  .sheet-legend .legend-hud { position: static; width: 100%; max-height: none; overflow: visible; gap: 10px; }
+  .sheet-legend .lg-head { padding: 10px 12px; font-size: 15px; }
+  .sheet-legend .lg-head img { height: 20px; }
+  .sheet-plan > .block:first-child > h2 { display: none; }
+  /* Map Legend tab: full screen, every section open */
+  main.layout.tab-legend:not(.sheet-min) .map-wrap { display: none; }
+  main.layout.tab-legend:not(.sheet-min) > .panel { flex: 1 1 auto; max-height: none; }
+  .sheet-legend .lg-sec.collapsed .lg-body { display: block; }
+  .sheet-legend .lg-head { pointer-events: none; }
+  .sheet-legend .lg-head .chev { display: none; }
   .brand span { font-size: 20px; }
 }
 
@@ -328,7 +354,7 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .ct-limited { font-style: italic; }
 .ct-express { font-weight: 500; } /* slightly bold; transfer stations are already full bold */
 #map.muni-on [data-region="SAN FRANCISCO"] { display: none; }
-.map-note { position: absolute; right: 12px; bottom: 8px; margin: 0; font: italic 12px var(--font); color: #6b7378; pointer-events: none; text-align: right; z-index: 1; }
+.map-note { position: absolute; right: 6px; bottom: 3px; margin: 0; font: italic 9px/1.2 var(--font); color: #6b7378; pointer-events: none; text-align: right; z-index: 1; }
 .dark .map-note { color: #9aa3ab; }
 .ostation.sys-MUNI .olabel:not(.minor-stop), .olabel.has-MUNI:not(.minor-stop) { font-weight: 700; }
 /* Only what's running */

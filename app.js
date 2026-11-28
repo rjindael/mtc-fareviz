@@ -703,11 +703,11 @@
     return body;
   }
   function drawLegend() {
-    const W = 400, small = window.innerWidth <= 700;
+    const W = 400;
     // Map key
     const rows = [["rail", "Rail Connection"], ["light", "Light Rail Connection"], ["parking", "Parking"], [null, "Transfer"],
-      ["link", "Transit Connection"], ["fare", "Fare Surcharge"], ["ctlim", "Caltrain Limited stop"], ["ctexp", "Caltrain Express stop"]];
-    const mk = legendSection("key", "Map Key", !small), colW = W / 2, rh = 32;
+      ["link", "Transit Connection"], ["fare", "Fare Surcharge"]];
+    const mk = legendSection("key", "Map Key", true), colW = W / 2, rh = 32;
     rows.forEach(([icon, label], i) => {
       if (icon === false) return;
       const cx = 10 + (i % 2) * colW, ry = 6 + Math.floor(i / 2) * rh, cy = ry + rh / 2;
@@ -731,7 +731,7 @@
     mk.setAttribute("viewBox", `0 0 ${W} ${12 + Math.ceil(rows.length / 2) * rh}`);
 
     // BART
-    const bt = legendSection("bart", `<img src="assets/bart-logo.svg" alt="BART"> Daytime Service <i>(Every day until 9pm)</i>`, !small), bh = 28;
+    const bt = legendSection("bart", `<img src="assets/bart-logo.svg" alt="BART"> Daytime Service <i>(Every day until 9pm)</i>`, true), bh = 28;
     Object.entries(LINE_STYLE).forEach(([key, s], i) => {
       const ry = 6 + i * bh, cy = ry + bh / 2;
       const row = el("g", { class: "lrow", "data-line": key, tabindex: 0, role: "button", "aria-label": "Show " + s.name }, bt);
@@ -782,7 +782,8 @@
   function clampView() {
     for (const [p, s] of [["x", "w"], ["y", "h"]]) {
       const lo = BOUNDS[p], hi = BOUNDS[p] + BOUNDS[s];
-      view[p] = view[s] >= hi - lo ? lo + (hi - lo - view[s]) / 2 : Math.min(Math.max(view[p], lo), hi - view[s]);
+      const a = Math.min(lo, hi - view[s]), b = Math.max(lo, hi - view[s]); // a view wider than the map just has to cover it
+      view[p] = Math.min(Math.max(view[p], a), b);
     }
   }
   // Station click circles keep a fixed size on screen once you zoom in, so close stops can be told apart.
@@ -805,13 +806,51 @@
   function zoom(factor, cx, cy) {
     const nw = Math.min(ALL.w * 1.2, Math.max(HOME.w / 400, view.w * factor)), f = nw / view.w; // zoom in as far as you like
     const c = cx === undefined ? { x: view.x + view.w / 2, y: view.y + view.h / 2 } : clientToSvg(cx, cy);
-    view = { x: c.x - (c.x - view.x) * f, y: c.y - (c.y - view.y) * f, w: view.w * f, h: view.h * f };
+    view = { x: c.x - (c.x - view.x) * f, y: c.y - (c.y - view.y) * f, w: view.w * f, h: view.h * f }; userMoved = true;
     applyView(); afterView();
   }
   svg.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   $("zoomIn").onclick = () => zoom(1 / 1.4);
   $("zoomOut").onclick = () => zoom(1.4);
-  $("zoomReset").onclick = () => { view = { ...HOME }; applyView(); hideTip(); };
+  // The starting view: fit the network into the part of the map nothing is covering (legend, buttons), for any screen.
+  const CORE = { x: 150, y: 150, w: 3150, h: 2700 }; // BART and its nearest neighbours, for narrow screens
+  function homeView() {
+    const r = svg.getBoundingClientRect();
+    if (!r.width || !r.height) return { ...HOME };
+    const phone = r.width < 700, box = phone ? CORE : HOME;
+    const hud = $("legendSvg"), hudR = !phone && hud.closest(".map-wrap") ? hud.getBoundingClientRect() : null;
+    const pad = { l: 12 + (hudR && hudR.height > r.height * 0.3 ? hudR.width + 12 : 0), r: phone ? 12 : 64, t: 12, b: phone ? 52 : 28 };
+    const aw = Math.max(50, r.width - pad.l - pad.r), ah = Math.max(50, r.height - pad.t - pad.b);
+    const s = Math.max(box.w / aw, box.h / ah); // map units per pixel
+    return { x: box.x - pad.l * s - (aw * s - box.w) / 2, y: box.y - pad.t * s - (ah * s - box.h) / 2, w: r.width * s, h: r.height * s };
+  }
+  const goHome = () => { view = homeView(); applyView(); };
+  $("zoomReset").onclick = () => { goHome(); hideTip(); };
+  let userMoved = false;
+  window.addEventListener("resize", () => { if (!userMoved) goHome(); });
+  { // Phones: the panel is a bottom sheet with Trip Planner / Map Legend tabs; the legend moves into it.
+    const mq = window.matchMedia("(max-width: 900px)"), layout = document.querySelector(".layout");
+    const hud = $("legendSvg"), home = hud.parentNode, homeNext = hud.nextSibling, tabs = document.querySelectorAll(".sheet-tabs [data-tab]");
+    let tab = "plan";
+    const show = (t) => {
+      tab = t;
+      tabs.forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
+      $("sheetPlan").hidden = t !== "plan"; $("sheetLegend").hidden = t !== "legend";
+      layout.classList.toggle("tab-legend", t === "legend"); // the legend takes the whole screen on phones
+      requestAnimationFrame(() => { if (!userMoved) goHome(); });
+    };
+    const btn = $("sheetMin");
+    const setMin = (min) => { layout.classList.toggle("sheet-min", min); btn.textContent = min ? "▲" : "▼"; btn.setAttribute("aria-label", min ? "Show panel" : "Hide panel"); requestAnimationFrame(() => { if (!userMoved) goHome(); }); };
+    tabs.forEach((b) => (b.onclick = () => (b.dataset.tab === tab && !layout.classList.contains("sheet-min") ? setMin(true) : (show(b.dataset.tab), setMin(false)))));
+    btn.onclick = () => setMin(!layout.classList.contains("sheet-min"));
+    const place = () => {
+      if (mq.matches) { $("sheetLegend").append(hud); show(tab); }
+      else { home.insertBefore(hud, homeNext); $("sheetPlan").hidden = false; $("sheetLegend").hidden = true; layout.classList.remove("sheet-min", "tab-legend"); }
+    };
+    place();
+    setMin(false);
+    mq.addEventListener("change", place);
+  }
   { // Collapse the trip planner to give the map the whole width.
     const layout = document.querySelector(".layout"), btn = $("panelToggle");
     const set = (open) => {
@@ -844,7 +883,7 @@
         if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId);
         svg.classList.add("dragging");
         const rect = svg.getBoundingClientRect(), s = Math.max(view.w / rect.width, view.h / rect.height);
-        view.x -= dx * s; view.y -= dy * s;
+        view.x -= dx * s; view.y -= dy * s; userMoved = true;
         applyView(); afterView();
       }
     } else if (pointers.size === 2) {
@@ -1508,7 +1547,7 @@
   drawFareMarks();
   bartLinePts();
   placeOtherLabels();
-  scaleHits();
+  goHome(); requestAnimationFrame(goHome); // once the legend and panels have their final size
   // Caltrain: Limited stops are italic; Express stops are slightly bold.
   {
     const served = (name) => new Set(TR.patterns.filter((p) => TR.routes[p.r][0] === "CT" && TR.routes[p.r][1] === name).flatMap((p) => p.s.map((i) => TR.stations[i][0])));

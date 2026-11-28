@@ -39,10 +39,17 @@
       </div>
       <div class="legend" id="legend" hidden></div>
       <div class="tooltip" id="tooltip" hidden></div>
+      <button type="button" class="sheet-toggle" id="sheetMin" aria-label="Hide panel">▼</button>
       <p class="map-note">* Map not to scale. Original system map © BART.</p>
     </section>
 
     <aside class="panel">
+      <div class="sheet-tabs" role="tablist" aria-label="Panels">
+        <button type="button" role="tab" data-tab="plan" aria-selected="true">Trip Planner</button>
+        <button type="button" role="tab" data-tab="legend" aria-selected="false">Map Legend</button>
+      </div>
+      <div class="sheet-legend" id="sheetLegend" hidden></div>
+      <div class="sheet-plan" id="sheetPlan">
       <section class="block">
         <h2>Trip Planner</h2>
         <ol class="stops" id="stops"></ol>
@@ -100,6 +107,7 @@
         <p>Fares and schedules from official GTFS feeds:<br><span id="feedInfo"></span>.</p>
         <p class="disclaimer">Not affiliated with or endorsed by the MTC, BART, Caltrain, MUNI, VTA, SMART, Amtrak, SF Bay Ferry, or Golden Gate Ferry.<br><br><a href="https://github.com/rjindael/mtc-fareviz">mtc-fareviz</a> by <a href="https://github.com/rjindael">@rjindael</a></p>
       </footer>
+      </div>
     </aside>
   </main>
 
