@@ -83,6 +83,7 @@
     blue: { color: "#039adc", name: "Blue Line", letter: "B", route: "Daly City – Dublin/Pleasanton" },
     oak: { color: "#b0bec6", name: "OAK Airport", letter: "✈", route: "Coliseum – Oakland Int’l Airport", dark: true },
   };
+  const OUTLINE = { red: "#85181c", orange: "#8c591d", yellow: "#b3a815", green: "#30692e", blue: "#245a86", oak: "#7e8b93" };
   const LINE_W = 12.77;
   const segKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
   const bartLines = {};
@@ -328,6 +329,14 @@
   const hoverUnder = el("g", {}, root);
   const decorLayer = el("g", { class: "decor" }, root);
   const stationDecor = {};
+  // what each piece of the printed map belongs to, so a selection can fade the rest
+  const decorInfo = [], terminusRows = [];
+  const lineOfColor = (hex) => {
+    if (!hex || hex === "#ffffff") return null;
+    const rgb = (h) => h.slice(1).match(/\w\w/g).map((x) => parseInt(x, 16)), c = rgb(hex);
+    for (const [l, st] of Object.entries(LINE_STYLE)) for (const ref of [st.color, OUTLINE[l]]) if (rgb(ref).every((v, k) => Math.abs(v - c[k]) < 14)) return l;
+    return null;
+  };
   for (const item of MAP.decor) {
     const a = { d: item.d, fill: item.f || "none", "stroke-dasharray": item.dash };
     if (item.s) { a.stroke = item.s; a["stroke-width"] = item.w; }
@@ -335,9 +344,10 @@
     const e = el("path", a, decorLayer);
     if (item.st) (stationDecor[item.st] ||= []).push(e);
     const bb = item.f === "#ffffff" && !item.s ? e.getBBox() : null;
-    if (bb && bb.width > 120 && bb.height > 100) { e.setAttribute("class", "land"); landExtra.appendChild(e); } // real land, not transfer symbols
+    if (bb && bb.width > 120 && bb.height > 100) { e.setAttribute("class", "land"); landExtra.appendChild(e); continue; } // real land, not transfer symbols
+    decorInfo.push({ e, st: item.st, line: lineOfColor(item.f) || lineOfColor(item.s) });
   }
-  for (const c of MAP.callouts) txt(decorLayer, { class: "callout" + (c.bold ? " b" : ""), x: c.x, y: c.y, "font-size": c.size, "text-anchor": "middle", fill: c.white ? "#fff" : "#231f20", ...fitText(c) }, c.t);
+  for (const c of MAP.callouts) decorInfo.push({ e: txt(decorLayer, { class: "callout" + (c.bold ? " b" : ""), x: c.x, y: c.y, "font-size": c.size, "text-anchor": "middle", fill: c.white ? "#fff" : "#231f20", ...fitText(c) }, c.t) });
 
   const oMarkLayer = el("g", {}, root);
   const heatLayer = el("g", {}, root);
@@ -1014,7 +1024,7 @@
   const pad = (n) => String(n).padStart(2, "0");
   const now = new Date();
   const state = {
-    stops: [], rider: "adult", roundTrip: false, when: "depart", live: false,
+    stops: [], rider: "adult", roundTrip: false, when: "depart", live: false, buses: true,
     date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
     time: `${pad(now.getHours())}:${pad(Math.floor(now.getMinutes() / 15) * 15)}`, ret: "17:00", pick: {}, pages: {},
     pinned: new Set(), hoverSys: null,
@@ -1027,6 +1037,7 @@
     if (RIDERS[h.get("rider")]) state.rider = h.get("rider");
     state.roundTrip = h.get("rt") === "1";
     state.live = h.get("live") === "1";
+    state.buses = h.get("bus") !== "0";
     for (const k of ["date", "time", "when", "ret"]) if (h.get(k)) state[k] = h.get(k);
     for (const k of ["perWeek", "rate", "cadence", "untilYear"]) if (h.get(k) !== null) $(k).value = h.get(k);
   }
@@ -1036,6 +1047,7 @@
     if (state.rider !== "adult") h.set("rider", state.rider);
     if (state.roundTrip) { h.set("rt", "1"); h.set("ret", state.ret); }
     if (state.live) h.set("live", "1");
+    if (!state.buses) h.set("bus", "0");
     for (const k of ["date", "time", "when"]) h.set(k, state[k]);
     for (const k of ["perWeek", "rate", "cadence", "untilYear"]) h.set(k, $(k).value);
     if (/(^|[#&])edit\b/.test(location.hash)) h.set("edit", "");
@@ -1066,10 +1078,10 @@
   const chosen = () => plans.map((p) => p.options[p.pick]).filter(Boolean);
   const planMemo = new Map();
   function planCached(from, to, time, arriveBy) {
-    const k = [from, to, state.date, time, arriveBy, state.rider].join("|");
+    const k = [from, to, state.date, time, arriveBy, state.rider, state.buses].join("|");
     if (!planMemo.has(k)) {
       if (planMemo.size > 400) planMemo.clear();
-      planMemo.set(k, PL.plan(members(from), members(to), { date: state.date, time, arriveBy, rider: state.rider, maxResults: 4 }));
+      planMemo.set(k, PL.plan(members(from), members(to), { date: state.date, time, arriveBy, rider: state.rider, buses: state.buses, maxResults: 4 }));
     }
     return planMemo.get(k);
   }
@@ -1115,7 +1127,6 @@
   function bartLine(route) { return { Y: "yellow", R: "red", O: "orange", G: "green", B: "blue" }[(route.short || "")[0]] || ((route.short || "").startsWith("Grey") ? "oak" : "red"); }
   const legColor = (l) => (l.agency === "BART" ? LINE_STYLE[bartLine(l.route)].color : l.agency === "VTA" ? VTA_COLORS[l.route.short] || SYSTEM.VTA.color
     : l.agency === "MUNI" ? MUNI_COLORS[(l.route.short || "").trim()] || SYSTEM.MUNI.color : SYSTEM[l.agency].color);
-  const OUTLINE = { red: "#85181c", orange: "#8c591d", yellow: "#b3a815", green: "#30692e", blue: "#245a86", oak: "#7e8b93" };
   const darker = (hex) => "#" + hex.slice(1).match(/\w\w/g).map((h) => Math.round(parseInt(h, 16) * 0.6).toString(16).padStart(2, "0")).join("");
   const logoBadge = (ag) => {
     const L = LOGO[ag];
@@ -1283,12 +1294,34 @@
     const f = state.hoverSys ? new Set(state.hoverSys.split(",")) : state.pinned.size ? state.pinned : tripSystems;
     if ([...f].some((s) => s.startsWith("line:"))) f.add("BART");
     const others = [...f].some((s) => s !== "BART" && !s.startsWith("line:"));
-    svg.classList.toggle("focus", others);
+    svg.classList.toggle("focus", others || [...f].some((s) => s.startsWith("line:")));
     for (const s of ["BART", ...OTHER]) svg.classList.toggle("f-" + s, f.has(s));
     svg.classList.toggle("sj", f.has("VTA") || f.has("CT"));
     document.querySelectorAll(".lrow").forEach((r) => r.classList.toggle("on", state.pinned.has(r.dataset.sys || "line:" + r.dataset.line)));
     const lines = [...f].filter((k) => k.startsWith("line:")).map((k) => k.slice(5));
     for (const [name, p] of Object.entries(lineEls)) p.classList.toggle("lfaded", lines.length > 0 && !lines.includes(name));
+    fadeExtras(f, lines, others || lines.length > 0);
+  }
+  // Ticks, terminus badges, transfer symbols and callouts that have nothing to do with what's selected fade with their lines.
+  function fadeExtras(f, lines, focused) {
+    const trip = svg.classList.contains("dim");
+    const isOn = (id) => !!stationEls[id] && stationEls[id].g.classList.contains("on");
+    const onLine = (code) => lines.some((l) => bartLines[code] && bartLines[code].has(l));
+    for (const { e, st, line } of decorInfo) {
+      let off = false;
+      if (lines.length) off = line ? !lines.includes(line) : st ? !onLine(st) : true;
+      if (trip) off = off || (st ? !isOn(sel("BART:" + st)) : true);
+      e.classList.toggle("xfade", off);
+    }
+    for (const t of terminusRows) {
+      const off = (trip && !isOn(t.id)) || (focused && ![...t.ags].some((a) => f.has(a)));
+      t.row.classList.toggle("xfade", off);
+    }
+    for (const [id, s] of Object.entries(stationEls)) {
+      if (!s.other) continue;
+      const off = (trip && !s.g.classList.contains("on")) || (focused && s.syss.length > 1 && !s.syss.some((a) => f.has(a)));
+      s.g.classList.toggle("xfade", off);
+    }
   }
 
   // ---------- Map state ----------
@@ -1757,7 +1790,7 @@
     if (id === "roundTrip") $("returnTime").disabled = !state.roundTrip;
     state.pick = {}; state.pages = {}; render();
   });
-  bind("rider", "rider"); bind("roundTrip", "roundTrip"); bind("date", "date"); bind("time", "time"); bind("when", "when"); bind("returnTime", "ret"); bind("liveOnly", "live");
+  bind("rider", "rider"); bind("roundTrip", "roundTrip"); bind("date", "date"); bind("time", "time"); bind("when", "when"); bind("returnTime", "ret"); bind("liveOnly", "live"); bind("useBuses", "buses");
   for (const k of ["perWeek", "rate", "cadence", "untilYear"]) $(k).addEventListener("input", () => { renderProjection(); writeHash(); });
   window.addEventListener("hashchange", () => { readHash(); syncInputs(); render(); });
   for (const id of ["time", "returnTime"]) {
@@ -1768,13 +1801,12 @@
   }
   function syncInputs() {
     $("rider").value = state.rider; $("roundTrip").checked = state.roundTrip; $("returnTime").disabled = !state.roundTrip;
-    $("liveOnly").checked = state.live;
+    $("liveOnly").checked = state.live; $("useBuses").checked = state.buses;
     $("date").value = state.date; $("time").value = state.time; $("when").value = state.when; $("returnTime").value = state.ret;
   }
 
-  const fmt = (s) => (s && s.length === 8 ? `${+s.slice(4, 6)}/${+s.slice(6)}/${s.slice(0, 4)}` : "");
   $("feedInfo").innerHTML = Object.entries(TR.feeds).map(([k, f]) => `<a href="${esc(f.url)}">${esc(SYSTEM[k].name)}</a>`).join(", ");
-  $("busInfo").innerHTML = Object.entries(PL.busOps).map(([k, f]) => `<a href="${esc(f.url)}">${esc(f.name)}</a>${f.stale ? ` (to ${fmt(f.to)})` : ""}`).join(", ");
+  $("busInfo").innerHTML = Object.entries(PL.busOps).map(([k, f]) => `<a href="${esc(f.url)}">${esc(f.name)}</a>`).join(", ");
 
   const themeBtn = $("themeToggle") || document.createElement("button");
   const setThemeLabel = () => { themeBtn.textContent = document.documentElement.classList.contains("dark") ? "☀ Light" : "☾ Dark"; };
@@ -1793,6 +1825,7 @@
   placeOtherLabels();
   // Terminus badges, like BART's: a coloured square with the line's letter at the end of each rail line.
   {
+    terminusRows.length = 0;
     const SHORT = { CT: "CT", AMTK: "CC", ACE: "ACE", SMART: "SM" };
     const longest = new Map(); // line key -> its longest run
     for (const p of TR.patterns) {
@@ -1839,6 +1872,7 @@
       // Past the end of the track: along the line by the gap, plus half the row when the line runs sideways.
       const gap = (CX[id] ? 30 : 18) + (!diagonal && Math.abs(ux) > 0.9 ? W / 2 : size / 2);
       const row = el("g", { class: "terminus-row", transform: `translate(${(x + ux * gap).toFixed(1)} ${(y + uy * gap).toFixed(1)})${angle ? ` rotate(${angle})` : ""}` }, s.g);
+      terminusRows.push({ id, row, ags: new Set(items.map((t) => t.ag)) });
       const sw = size * 0.11; // border as heavy as BART's
       let left = -W / 2;
       items.forEach((t) => {

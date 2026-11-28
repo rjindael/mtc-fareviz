@@ -194,6 +194,9 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .focus:not(.f-BART) .lines, .focus:not(.f-BART) .decor, .focus:not(.f-BART) .station { opacity: .3; }
 .dim .lines, .dim .olines { opacity: 0.2; }
 .dim .tick:not(.on) { opacity: 0.35; }
+#map .xfade { opacity: .15; transition: opacity .15s; }
+#map .tick.xfade { opacity: .25; }
+.terminus-row, .ostation { transition: opacity .15s; }
 .dim .station:not(.on) .label { fill: #a5adb4; }
 
 .lrow { cursor: pointer; }

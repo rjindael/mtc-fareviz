@@ -1,5 +1,5 @@
 /* Multi-system trip planner: timetables from transit.js, BART fares from data.js.
- * Planner.plan(from, to, { date: "YYYY-MM-DD", time: minutes, arriveBy, rider }) returns itineraries
+ * Planner.plan(from, to, { date: "YYYY-MM-DD", time: minutes, arriveBy, rider, buses }) returns itineraries
  * with timed legs and a fare for each operator. Times are minutes after midnight of the chosen date. */
 (function (root) {
   "use strict";
@@ -76,7 +76,7 @@
 
   // ---------- RAPTOR (earliest arrival, by number of rides) ----------
   const ROUNDS = 5, INF = 1e9;
-  function raptor(from, to, date, time) {
+  function raptor(from, to, date, time, buses = true) {
     const trips = tripsFor(date), days = busDays(date), n = ST.length;
     const best = new Array(n).fill(INF);
     const arr = [], par = [];
@@ -113,7 +113,7 @@
           }
         }
       }
-      for (const s of marked) for (const [bpi, i] of busAt[s]) {
+      if (buses) for (const s of marked) for (const [bpi, i] of busAt[s]) {
         const p = BUS.pats[bpi], run = busDeparture(p, days, arr[k - 1][s] + p.w[i] - p.o[i]);
         if (!run) continue;
         const dep = run[0] + p.o[i];
@@ -177,8 +177,8 @@
     return legs;
   }
 
-  function earliest(from, to, date, time) {
-    const res = raptor(from, to, date, time);
+  function earliest(from, to, date, time, buses) {
+    const res = raptor(from, to, date, time, buses);
     let bestK = -1, bestT = INF, bestTo = -1;
     for (let k = 0; k < res.arr.length; k++) for (const t of to) if (res.arr[k][t] < bestT - 0.5) { bestT = res.arr[k][t]; bestK = k; bestTo = t; }
     if (bestK < 0) return null;
@@ -292,7 +292,7 @@
     const out = [], seen = new Set();
     let t = opts.arriveBy ? opts.time - 240 : opts.time;
     for (let guard = 0; guard < 40 && t < opts.time + 1440; guard++) {
-      const legs = earliest(from, to, date, t);
+      const legs = earliest(from, to, date, t, opts.buses !== false);
       if (!legs) break;
       const fi = legs.findIndex(isRide), firstRide = legs[fi];
       let clock = firstRide.dep - (firstRide.kind === "bus" ? firstRide.walkIn : 0);
