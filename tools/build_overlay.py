@@ -394,6 +394,8 @@ def main():
     for sid in ids:
         if ag[sid] == "MUNI" and sid not in muni_main and sid in pos and mains:
             pos[sid] = min((pos[m] for m in mains), key=lambda q: (q[0] - pos[sid][0]) ** 2 + (q[1] - pos[sid][1]) ** 2)
+    # The K's short runs on to Geneva (toward the yard) aren't shown; on Muni's map the K ends at Balboa Park.
+    segs.pop(tuple(sorted(("MUNI:ocean-ave-ccsf-pedestrian-bridge", "MUNI:san-jose-ave-geneva-ave"))), None)
     # Only the N is shown along the waterfront past Embarcadero (the K and L turn there too, but Muni's map leaves them off).
     wf = tuple(sorted(("MUNI:embarcadero", "MUNI:the-embarcadero-folsom-st")))
     if wf in segs:
