@@ -35,9 +35,11 @@
         <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
         <button type="button" id="zoomAll" aria-label="Show whole region">⤢</button>
         <button type="button" id="zoomReset" aria-label="Reset view">⟲</button>
+        <button type="button" id="panelToggle" class="panel-toggle" aria-label="Hide trip planner" aria-expanded="true">»</button>
       </div>
       <div class="legend" id="legend" hidden></div>
       <div class="tooltip" id="tooltip" hidden></div>
+      <p class="map-note">* Map not to scale. Original system map © BART.</p>
     </section>
 
     <aside class="panel">
@@ -47,7 +49,7 @@
         <div class="row-links">
           <button type="button" class="link" id="addStop">+ Add stop</button>
           <button type="button" class="link" id="reverseBtn">Reverse</button>
-          <button type="button" class="link" id="clearBtn">Clear</button>
+          <button type="button" class="btn-clear" id="clearBtn">Clear</button>
         </div>
         <div class="grid3">
           <label>Date<input type="date" id="date"></label>
@@ -69,6 +71,12 @@
             <span class="inline"><input type="checkbox" id="roundTrip" aria-label="Round trip"><select id="returnTime" disabled aria-label="Return time"></select></span>
           </label>
         </div>
+        <label class="check"><input type="checkbox" id="liveOnly"> Only show what's running at this time</label>
+      </section>
+
+      <section class="block" id="liveBlock" hidden>
+        <h2>Not Running Now</h2>
+        <div id="liveInfo"></div>
       </section>
 
       <section class="block" id="resultsBlock" hidden>
@@ -89,8 +97,8 @@
       </section>
 
       <footer class="about">
-        <p>Fares and schedules from official GTFS feeds:<br><span id="feedInfo"></span>.<br><br>Original system map © BART.</p>
-        <p class="disclaimer">Not affiliated with or endorsed by the MTC, BART, Caltrain, MUNI, VTA, SMART, SF Bay Ferry, or Golden Gate Ferry.<br><br><a href="https://github.com/rjindael/mtc-fareviz">mtc-fareviz</a> by <a href="https://github.com/rjindael">@rjindael</a></p>
+        <p>Fares and schedules from official GTFS feeds:<br><span id="feedInfo"></span>.</p>
+        <p class="disclaimer">Not affiliated with or endorsed by the MTC, BART, Caltrain, MUNI, VTA, SMART, Amtrak, SF Bay Ferry, or Golden Gate Ferry.<br><br><a href="https://github.com/rjindael/mtc-fareviz">mtc-fareviz</a> by <a href="https://github.com/rjindael">@rjindael</a></p>
       </footer>
     </aside>
   </main>

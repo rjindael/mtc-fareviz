@@ -237,7 +237,20 @@
     return opts.arriveBy ? out.slice(-want) : out;
   }
 
-  const api = { stations: () => ST, station: (id) => ST[IX[id]], plan, fareFor, feeds: T.feeds };
+  // Which routes are running at a moment: a trip under way, or one leaving within the hour. Also each route's next departure.
+  function runningAt(dateStr, minutes) {
+    const trips = tripsFor(dateStr), running = new Set(), next = new Map();
+    PATS.forEach((p, i) => {
+      for (const [start, offs] of trips[i]) {
+        const end = start + offs[offs.length - 1];
+        if (start - 60 <= minutes && minutes <= end) running.add(p.r);
+        if (start >= minutes && (!next.has(p.r) || start < next.get(p.r))) next.set(p.r, start);
+      }
+    });
+    return { running, next };
+  }
+
+  const api = { stations: () => ST, station: (id) => ST[IX[id]], plan, fareFor, runningAt, feeds: T.feeds };
   root.Planner = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

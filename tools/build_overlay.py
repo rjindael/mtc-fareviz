@@ -25,24 +25,26 @@ PINS = {
     "CT:palo-alto": (1558, 2537), "CT:california-avenue": (1603, 2544), "CT:san-antonio": (1660, 2544),
     "CT:mountain-view": (1725, 2544), "CT:sunnyvale": (1813, 2544), "CT:lawrence": (1911, 2544),
     "CT:santa-clara": (2024, 2595), "CT:san-jose-diridon": (2209, 2644), "CT:tamien": (2434, 2644),
-    "CT:capitol": (2639, 2644), "CT:blossom-hill": (2787, 2681), "CT:morgan-hill": (3060, 2955),
-    "CT:san-martin": (3220, 3115), "CT:gilroy": (3380, 3275),
+    "CT:capitol": (2639, 2644), "CT:blossom-hill": (2787, 2681), "CT:morgan-hill": (3120, 3015),
+    "CT:san-martin": (3320, 3215), "CT:gilroy": (3520, 3415),
     # ACE (BART's map shows it to Livermore; past the edge it runs on to Stockton)
     "ACE:pleasanton": (2743, 1758), "ACE:livermore": (2970, 1758), "ACE:vasco-rd": (3170, 1758),
-    "ACE:tracy": (3399, 1758), "ACE:lathrop-manteca": (3507, 1650), "ACE:stockton-robert-j-cabral": (3647, 1510),
+    "ACE:tracy": (3399, 1758), "ACE:lathrop-manteca": (3629, 1528), "ACE:stockton-robert-j-cabral": (3629, 1228),
     # Capitol Corridor
     "AMTK:richmond": (947, 401), "AMTK:berkeley": (1135, 677), "AMTK:emeryville": (1365, 949),
     "AMTK:oakland": (1404, 1284), "AMTK:oakland-coliseum-airport": (1619, 1500), "AMTK:hayward": (1996, 1876),
     "AMTK:fremont": (2129, 2054), "AMTK:santa-clara-great-america": (1984, 2457), "AMTK:santa-clara": (2010, 2610),
-    "AMTK:san-jose": (2209, 2662), "AMTK:martinez": (1781, 140), "AMTK:suisun-fairfield": (2030, -59),
-    "AMTK:fairfield-vacaville": (2100, -129), "AMTK:davis": (2170, -199), "AMTK:sacramento": (2240, -269),
-    "AMTK:roseville": (2240, -339), "AMTK:rocklin": (2240, -409), "AMTK:auburn": (2240, -479),
+    "AMTK:san-jose": (2209, 2662), "AMTK:martinez": (1781, 140), "AMTK:suisun-fairfield": (1960, -340),
+    # North across Suisun Bay, north-east to Davis, east to Sacramento, north-east into the foothills:
+    # about half the real distance, so Sacramento reads as far away without leaving the map.
+    "AMTK:fairfield-vacaville": (1960, -420), "AMTK:davis": (2300, -800), "AMTK:sacramento": (2700, -800),
+    "AMTK:roseville": (2810, -910), "AMTK:rocklin": (2900, -1000), "AMTK:auburn": (3010, -1110),
     # SMART (north of Marin Civic Center it runs off BART's map)
-    "SMART:larkspur": (287, 389), "SMART:san-rafael": (300, 330), "SMART:marin-civic-center": (300, 260),
-    "SMART:novato-hamilton": (300, 190), "SMART:novato-downtown": (300, 120), "SMART:novato-san-marin": (300, 50),
-    "SMART:petaluma-downtown": (300, -20), "SMART:petaluma-north": (300, -90), "SMART:cotati": (300, -160),
-    "SMART:rohnert-park": (300, -230), "SMART:santa-rosa-downtown": (300, -300), "SMART:santa-rosa-north": (300, -370),
-    "SMART:sonoma-county-airport": (300, -440), "SMART:windsor": (300, -510),
+    "SMART:larkspur": (287, 389), "SMART:san-rafael": (300, 330), "SMART:marin-civic-center": (300, 230),
+    "SMART:novato-hamilton": (300, 130), "SMART:novato-downtown": (300, 30), "SMART:novato-san-marin": (300, -70),
+    "SMART:petaluma-downtown": (300, -170), "SMART:petaluma-north": (300, -270), "SMART:cotati": (300, -370),
+    "SMART:rohnert-park": (300, -470), "SMART:santa-rosa-downtown": (300, -570), "SMART:santa-rosa-north": (300, -670),
+    "SMART:sonoma-county-airport": (300, -770), "SMART:windsor": (300, -870),
     # Ferries
     "SFBF:san-francisco-ferry-building": (1124, 1212), "GGF:san-francisco-ferry-building": (1124, 1212),
     "SFBF:oakland-ferry-terminal": (1445, 1305), "SFBF:main-street-alameda-ferry-terminal": (1335, 1335),
@@ -123,6 +125,8 @@ PARKING = [
 
 # Bends for segments whose straight line would cut across the map: (from, to): [points]
 BENDS = {
+    # The N carries on a little past Embarcadero, crosses BART square-on and runs down the waterfront.
+    ("MUNI:embarcadero", "MUNI:the-embarcadero-folsom-st"): [(990.4, 1196.9), (1016, 1171.3), (1100, 1255.3)],  # from the N's own lane
     ("SFBF:main-street-alameda-ferry-terminal", "SFBF:south-san-francisco-ferry-terminal"): [(1300, 1300), (1212, 1300), (1212, 1412), (1212, 1500), (1300, 1588), (1300, 1922)],
     ("SFBF:san-francisco-ferry-building", "SFBF:main-street-alameda-ferry-terminal"): [(1212, 1300), (1300, 1300)],
     ("SFBF:oakland-ferry-terminal", "SFBF:san-francisco-ferry-building"): [(1318, 1318), (1300, 1300), (1212, 1300)],
@@ -156,14 +160,20 @@ WATER = [
     [(354, 2), (354, -200), (520, -366), (900, -366), (1020, -246), (1760, -246), (1820, -306), (2080, -306),
      (2080, -166), (1800, -166), (1760, -186), (1020, -186), (896, -62), (896, 2)],
     # Pacific coast, Point Reyes to Monterey Bay
-    [(-4000, -4200), (-420, -4200), (-420, -620), (-140, -340), (-140, 470), (2, 612), (2, 2914), (578, 2914),
-     (578, 3260), (900, 3582), (1320, 3582), (1320, 4020), (1140, 4200), (1140, 5200), (-4000, 5200)],
+    # (it runs out to "infinity" west and south, so zooming out never shows the edge of the ocean)
+    [(-60000, -60000), (-420, -60000), (-420, -620), (-140, -340), (-140, 470), (2, 612), (2, 2914), (578, 2914),
+     (578, 3260), (900, 3582), (1320, 3582), (1320, 4020), (1140, 4200), (1140, 5200), (6000, 60000), (-60000, 60000)],
     # Marin: Richardson Bay, between Sausalito (west shore) and the Tiburon peninsula
     [(430, 920), (430, 760), (480, 710), (520, 710), (520, 920)],
 ]
+# Plain water laid under our coastline where BART's own map edge would otherwise peek through (no rounding).
+WATER_PATCHES = [
+    [(-200, 455), (-140, 455), (40, 635), (210, 635), (430, 855), (430, 960), (-200, 960)],  # Marin's south-west shore
+    [(520, 876), (700, 876), (700, 960), (520, 960)],  # under the Tiburon side of Richardson Bay
+]
 RIVERS = []
-REGIONS = [["SONOMA", -170, -700], ["NAPA", 1300, -600], ["SACRAMENTO", 2700, -620],
-           ["MARIN", 160, 560], ["SANTA CRUZ", 1500, 3450], ["MONTEREY BAY", 760, 3900], ["SOUTH COUNTY", 3380, 3420]]
+REGIONS = [["SONOMA", -170, -780], ["NAPA", 1300, -600], ["SACRAMENTO", 3020, -600],
+           ["MARIN", 160, 560], ["SANTA CRUZ", 1500, 3450], ["MONTEREY BAY", 760, 3900], ["SOUTH COUNTY", 3520, 3560]]
 # Land drawn over BART's own shoreline where it meets ours: Marin from the coast to Sausalito, with Richardson Bay cut in.
 LAND = [[(-140, 200), (-140, 470), (40, 650), (210, 650), (430, 870), (430, 760), (480, 710), (520, 710), (520, 870),
          (560, 870), (560, 560), (430, 430), (300, 200)]]
@@ -176,7 +186,7 @@ ISLANDS = [[(725, 800), (755, 785), (795, 785), (820, 810), (820, 850), (795, 87
 TRUNKS = {
     "CT": [((1061, 1482), (3023, 2916), False), "PINS:CT:gilroy"],
     "AMTK": ["PINS:AMTK:auburn", "PINS:AMTK:rocklin", "PINS:AMTK:roseville", "PINS:AMTK:sacramento", "PINS:AMTK:davis",
-             "PINS:AMTK:fairfield-vacaville", "PINS:AMTK:suisun-fairfield", ((1960, 11), (1365, 1135), False),
+             [1960, -460], "PINS:AMTK:fairfield-vacaville", "PINS:AMTK:suisun-fairfield", ((1960, 11), (1365, 1135), False),
              ((2211, 2676), (1365, 1141), True)],
     "ACE": [((2211, 2660), (3399, 1758), False), "PINS:ACE:lathrop-manteca", "PINS:ACE:stockton-robert-j-cabral"],
 }
@@ -184,7 +194,7 @@ TRUNKS = {
 
 # Market Street subway runs beside BART (north-west of it), then on to West Portal.
 MUNI_LAYOUT = {
-    "embarcadero": (1001.5, 1208.5), "montgomery": (948.5, 1260.5), "powell": (895.5, 1313.5), "civic-center": (842.5, 1366),
+    "embarcadero": (1001, 1207.5), "montgomery": (948, 1260.5), "powell": (895, 1313.5), "civic-center": (842.5, 1366),
     "van-ness": (789.5, 1419), "church": (736.5, 1472), "castro": (683.5, 1525), "forest-hill": (630.5, 1578), "west-portal": (577.5, 1631),
     # N Judah and J Church leave the subway at Duboce
     "duboce-ave-church-st": (750, 1419), "church-st-duboce-ave": (750, 1419), "judah-la-playa-ocean-beach": (269, 1419),
@@ -197,7 +207,7 @@ MUNI_LAYOUT = {
     "4th-brannan": (1062, 1427), "fourth-street-brannan": (1062, 1427), "third-street-mission-rock-st": (1140, 1558),
     "bayshore-blvd-sunnydale-ave": (1140, 1880),
     # L Taraval west to the Zoo
-    "ulloa-st-west-portal-ave": (560, 1631), "ulloa-st-lenox-way": (545, 1631), "47th-ave-cutler-ave": (269, 1631), "wawona-46th-ave-sf-zoo": (290, 1631),
+    "ulloa-st-west-portal-ave": (577.5, 1631), "ulloa-st-lenox-way": (577.5, 1631), "47th-ave-cutler-ave": (269, 1631), "wawona-46th-ave-sf-zoo": (290, 1631),
     # K Ingleside: down Junipero Serra, east on Ocean Ave to Balboa Park
     "west-portal-sloat-st-francis-circle": (545, 1663), "junipero-serra-blvd-ocean-ave": (545, 1685), "ocean-ave-victoria-st": (545, 1730),
     "ocean-ave-jules-ave": (569, 1754),
@@ -329,6 +339,22 @@ def main():
     for k, v in MUNI_LAYOUT.items():
         if "MUNI:" + k in ll:
             pos["MUNI:" + k] = v
+    # Each Muni line's full run spaces its stops evenly between the pinned corners, as Muni's own map does.
+    longest = {}
+    for p in T["patterns"]:
+        r = T["routes"][p["r"]]
+        if r[0] == "MUNI" and len(p["s"]) > len(longest.get(r[1].strip(), [])):
+            longest[r[1].strip()] = [ids[i] for i in p["s"]]
+    muni_main = set()
+    for seq in longest.values():
+        muni_main.update(seq)
+        pinned = [i for i, sid in enumerate(seq) if sid in pos]
+        for i0, i1 in zip(pinned, pinned[1:]):
+            (ax, ay), (bx, by) = pos[seq[i0]], pos[seq[i1]]
+            for k in range(i0 + 1, i1):
+                if seq[k] not in pos:
+                    f = (k - i0) / (i1 - i0)
+                    pos[seq[k]] = (round(ax + (bx - ax) * f, 1), round(ay + (by - ay) * f, 1))
     vta = [s for s in ids if ag[s] == "VTA"]
     for s in vta:
         if s[4:] in VTA_LAYOUT:
@@ -363,6 +389,15 @@ def main():
                 gaps.add(tuple(sorted((seq[i], seq[j]))))
     # Express trains skip stations; only draw links between stations that are really adjacent.
     segs = {k: v for k, v in segs.items() if k not in gaps or k[0].startswith("SFBF") or k[0].startswith("GGF")}
+    # Short-run variants of Muni lines stop at a few extra places; fold those onto the nearest regular stop.
+    mains = [m for m in muni_main if m in pos]
+    for sid in ids:
+        if ag[sid] == "MUNI" and sid not in muni_main and sid in pos and mains:
+            pos[sid] = min((pos[m] for m in mains), key=lambda q: (q[0] - pos[sid][0]) ** 2 + (q[1] - pos[sid][1]) ** 2)
+    # Only the N is shown along the waterfront past Embarcadero (the K and L turn there too, but Muni's map leaves them off).
+    wf = tuple(sorted(("MUNI:embarcadero", "MUNI:the-embarcadero-folsom-st")))
+    if wf in segs:
+        segs[wf] = {"N"}
     # Complexes share one point.  (Trunk stations are snapped onto their line further down.)
     complexes = []
     fixed = set(PINS)
@@ -416,6 +451,9 @@ def main():
             if isinstance(part, str):
                 line.append(PINS[part[5:]])
                 continue
+            if isinstance(part, list):  # a bend between pinned stations
+                line.append(tuple(part))
+                continue
             (sx, sy), (ex, ey), rev = part
             path = min(ctx, key=lambda q: math.hypot(q[0][0] - sx, q[0][1] - sy) + math.hypot(q[-1][0] - ex, q[-1][1] - ey))
             line += (path[::-1] if rev else path)
@@ -457,14 +495,21 @@ def main():
                 pts = octilinear(pos[a], pos[b])
         elif agency in ("SFBF", "GGF"):
             pts = [pos[a]] + [tuple(v) for v in bends(a, b)] + [pos[b]]
+        elif bends(a, b):  # hand-routed
+            pts = fillet([pos[a]] + [tuple(v) for v in bends(a, b)] + [pos[b]], 16)
         else:  # VTA and Muni: 45°/90° bends between stations
             pts = octilinear(pos[a], pos[b], 10 if agency == "VTA" else 6)
+        twin = None
+        if agency == "MUNI":  # two stop records at one spot (Duboce & Church): draw their lines as one bundle
+            twin = next((o for o in seg_out if o["a"].startswith("MUNI") and not o.get("hide") and {tuple(pos[o["a"]]), tuple(pos[o["b"]])} == {tuple(pos[a]), tuple(pos[b])}), None)
+            if twin:
+                twin["lines"] = sorted(set(twin["lines"]) | set(lines))
         seg_out.append({"a": a, "b": b, "lines": sorted(lines), "pts": [[round(x, 1), round(y, 1)] for x, y in pts],
-                        "via": [list(v) for v in bends(a, b)]})
+                        "via": [list(v) for v in bends(a, b)], **({"hide": True} if agency == "MUNI" and twin else {})})
     def round_ring(ring, r):
         pts = fillet(ring + ring[:2], r)
         return [[round(x, 1), round(y, 1)] for x, y in pts[1:]]
-    water = [round_ring(w, 40) for w in WATER]
+    water = [[list(p) for p in w] for w in WATER_PATCHES] + [round_ring(w, 40) for w in WATER]
     islands = [round_ring(w, 18) for w in ISLANDS]
     out = {"parking": PARKING, "pos": pos, "segments": seg_out, "water": water, "islands": islands, "complexes": complexes,
            "rivers": RIVERS, "regions": REGIONS, "land": [round_ring(w, 30) for w in LAND]}

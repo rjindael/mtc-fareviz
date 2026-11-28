@@ -10,6 +10,7 @@ Interactive Bay Area transit web app for planning and financing trips (including
   - Choose a date, a time, and whether to depart at or arrive by it.
   - Add a return trip, and page through departures across the whole day.
   - Trips can mix systems, and transfers include walking time.
+- **What's running now.** Tick "Only show what's running at this time" to fade every line that isn't running at the planner's date and time. A panel lists what's stopped, when it next runs, and other ways to make the trip (Owl and All Nighter buses, SamTrans ECR and so on).
 - **Detailed fares.**
   - BART fares are split into base fare, distance, Transbay Tube, Daly City and San Mateo County surcharges, and SFO/OAK premiums. Surcharges a trip pays are marked on the map.
   - Other systems show their zone or route fare.

@@ -182,7 +182,7 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .olabel.bold { font-weight: 700; }
 .ostation.hl .olabel, .ostation.on .olabel { display: inline; }
 .f-CT .olabel.has-CT, .f-AMTK .olabel.has-AMTK, .f-ACE .olabel.has-ACE, .f-SMART .olabel.has-SMART,
-.f-VTA .olabel.has-VTA, .f-MUNI .olabel.has-MUNI, .f-SFBF .olabel.has-SFBF, .f-GGF .olabel.has-GGF { display: inline; }
+.f-VTA .olabel.has-VTA, .f-MUNI .olabel.has-MUNI, #map.muni-on .olabel.has-MUNI, .f-SFBF .olabel.has-SFBF, .f-GGF .olabel.has-GGF { display: inline; }
 .focus:not(.f-CT) .sys-CT, .focus:not(.f-AMTK) .sys-AMTK, .focus:not(.f-ACE) .sys-ACE, .focus:not(.f-SMART) .sys-SMART,
 .focus:not(.f-VTA) .sys-VTA, .focus:not(.f-MUNI) .sys-MUNI, .focus:not(.f-SFBF) .sys-SFBF, .focus:not(.f-GGF) .sys-GGF { opacity: .12; }
 .focus:not(.f-BART) .lines, .focus:not(.f-BART) .decor, .focus:not(.f-BART) .station { opacity: .3; }
@@ -289,12 +289,12 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .editing [data-region] { cursor: move; pointer-events: all; }
 .bigbart { display: none; }
 #map.muni-on .bigbart { display: inline; }
-#map.muni-on .lines, #map.muni-on .decor { mask: url(#noSF); }
+#map.muni-on .lines { mask: url(#noSF); }
+#map.muni-on .decor { mask: url(#noSFdecor); }
 .muni-bart-labels { display: none; fill: #231f20; }
 #map.muni-on .muni-bart-labels { display: inline; }
 #map.muni-on .sfbart-label { display: none; }
 .dark .muni-bart-labels { fill: #e8eaed; }
-.dark .bigbart path { stroke: #e8eaed; }
 #map .covered { visibility: hidden; }
 #map.kfilter .station:not(.kf-on), #map.kfilter .ostation:not(.kf-on) { opacity: 0.12; }
 #map.kfilter .lines, #map.kfilter .olines, #map.kfilter .decor { opacity: 0.35; }
@@ -304,9 +304,8 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .dark .krow.on .lrow-bg { fill: #1d3444; }
 .legend-hud { position: absolute; left: 12px; bottom: 12px; width: min(300px, calc(100% - 72px)); max-height: calc(100% - 24px); overflow-y: auto;
   display: flex; flex-direction: column; gap: 6px; z-index: 2; }
-.lg-sec { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border-radius: 4px; overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); flex: none; }
-.lg-divider { width: 60%; margin: 2px auto; border: 0; border-top: 2px solid rgba(255, 255, 255, 0.6); flex: none; }
+.lg-sec { background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border-radius: 4px; overflow: hidden;
+  border: 1px solid rgba(16, 94, 131, 0.45); flex: none; }
 .lg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 10px; border: 0;
   background: rgba(16, 94, 131, 0.92); color: #fff; font: 700 13px var(--font); cursor: pointer; text-align: left; }
 .lg-head > span:first-child { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -316,7 +315,35 @@ table.fare .note { display: block; font-size: 12px; color: var(--muted); font-we
 .lg-sec.collapsed .chev { transform: rotate(-90deg); }
 .lg-body { display: block; width: 100%; height: auto; }
 .lg-sec.collapsed .lg-body { display: none; }
-.dark .lg-sec { background: rgba(31, 34, 39, 0.78); }
+.dark .lg-sec { background: rgba(31, 34, 39, 0.9); border-color: rgba(120, 170, 200, 0.35); }
 /* Muni: labels with a halo so they read over the dense lines */
 .olabel.has-MUNI, .ostation.sys-MUNI .olabel, .muni-bart-labels text { paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
 .dark .olabel.has-MUNI, .dark .ostation.sys-MUNI .olabel, .dark .muni-bart-labels text { stroke: #1b1e22; }
+.layout.panel-collapsed .panel { display: none; }
+.map-controls .panel-toggle { margin-top: 8px; font-size: 20px; }
+/* Letters printed on light badges (Yellow, OAK) stay dark in dark mode */
+.dark #legendSvg .on-light, .dark #map .on-light { fill: #231f20; }
+.dark .lb i[style*="color:#231f20"] { color: #231f20 !important; }
+/* Caltrain stopping patterns */
+.ct-limited { font-style: italic; }
+.ct-express { font-weight: 500; } /* slightly bold; transfer stations are already full bold */
+#map.muni-on [data-region="SAN FRANCISCO"] { display: none; }
+.map-note { position: absolute; right: 12px; bottom: 8px; margin: 0; font: italic 12px var(--font); color: #6b7378; pointer-events: none; text-align: right; z-index: 1; }
+.dark .map-note { color: #9aa3ab; }
+.ostation.sys-MUNI .olabel:not(.minor-stop), .olabel.has-MUNI:not(.minor-stop) { font-weight: 700; }
+/* Only what's running */
+label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 400; }
+#map.live .oos { opacity: 0.08; }
+#map.oos-BART .lines, #map.oos-BART .decor, #map.oos-BART .station { opacity: 0.12; }
+#map.oos-CT .sys-CT, #map.oos-AMTK .sys-AMTK, #map.oos-ACE .sys-ACE, #map.oos-SMART .sys-SMART, #map.oos-VTA .sys-VTA,
+#map.oos-MUNI .sys-MUNI, #map.oos-SFBF .sys-SFBF, #map.oos-GGF .sys-GGF { opacity: 0.08; }
+.live-list { margin: 0; padding-left: 18px; font-size: 14px; }
+.live-list li { margin: 6px 0; }
+.live-list .alt { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.row-links { display: flex; align-items: center; gap: 16px; }
+.btn-clear { margin-left: auto; padding: 4px 12px; border: 1px solid #b50012; border-radius: 3px; background: #fff; color: #b50012;
+  font: 500 13px var(--font); cursor: pointer; }
+.btn-clear:hover { background: #b50012; color: #fff; }
+.dark .btn-clear { background: transparent; border-color: #ff7b7b; color: #ff7b7b; }
+.dark .btn-clear:hover { background: #ff7b7b; color: #17191c; }
+#map .pins { pointer-events: none; }
