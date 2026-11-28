@@ -149,17 +149,37 @@
   }
   drawFerries();
   function drawFerries() {
+    // the same boat runs over shared water on several segments; draw each stretch once
+    // so stacked dashes don't fill each other in and read as a solid line
     ferryLayer.replaceChildren();
-    const seen = new Set();
+    const drawn = { SFBF: [], GGF: [] }, DASH = [14, 9], PERIOD = DASH[0] + DASH[1];
     for (const s of OV.segments) {
       const ag = agencyOf(s.a);
       if (ag !== "SFBF" && ag !== "GGF") continue;
       for (let i = 1; i < s.pts.length; i++) {
-        const p = s.pts[i - 1].map(Math.round), q = s.pts[i].map(Math.round);
-        const k = ag + [p, q].map(String).sort().join("|");
-        if (seen.has(k)) continue;
-        seen.add(k);
-        el("path", { class: `oline osys sys-${ag}`, d: pathD([p, q]), stroke: SYSTEM[ag].color, "stroke-width": SYSTEM[ag].w, "stroke-dasharray": "14 9", "stroke-linecap": "butt" }, ferryLayer);
+        let p = s.pts[i - 1], q = s.pts[i];
+        if (p[0] > q[0] || (p[0] === q[0] && p[1] > q[1])) [p, q] = [q, p]; // one direction per stretch keeps the dash phase stable
+        const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+        if (len < 1) continue;
+        const ux = dx / len, uy = dy / len, along = (r) => (r[0] - p[0]) * ux + (r[1] - p[1]) * uy, off = (r) => Math.abs((r[0] - p[0]) * uy - (r[1] - p[1]) * ux);
+        const covered = [];
+        for (const [a, b] of drawn[ag]) {
+          if (off(a) > 2 || off(b) > 2) continue;
+          const lo = Math.max(0, Math.min(along(a), along(b))), hi = Math.min(len, Math.max(along(a), along(b)));
+          if (hi - lo > 0.5) covered.push([lo, hi]);
+        }
+        covered.sort((x, y) => x[0] - y[0]);
+        const free = [];
+        let t = 0;
+        for (const [lo, hi] of covered) { if (lo > t) free.push([t, lo]); t = Math.max(t, hi); }
+        if (t < len) free.push([t, len]);
+        for (const [lo, hi] of free) {
+          if (hi - lo < 2) continue;
+          const a = [p[0] + ux * lo, p[1] + uy * lo], b = [p[0] + ux * hi, p[1] + uy * hi];
+          const phase = ((a[0] * ux + a[1] * uy) % PERIOD + PERIOD) % PERIOD; // pieces on the same line share one dash grid
+          el("path", { class: `oline osys sys-${ag}`, d: pathD([a, b]), stroke: SYSTEM[ag].color, "stroke-width": SYSTEM[ag].w, "stroke-dasharray": DASH.join(" "), "stroke-dashoffset": phase.toFixed(1), "stroke-linecap": "butt" }, ferryLayer);
+        }
+        drawn[ag].push([p, q]);
       }
     }
   }
