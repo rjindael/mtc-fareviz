@@ -243,10 +243,10 @@
     const defs = el("defs", {}, svg);
     el("path", { d: SF }, el("clipPath", { id: "sfClip" }, defs));
     const m = el("mask", { id: "noSF", maskUnits: "userSpaceOnUse", x: -9000, y: -9000, width: 22000, height: 22000 }, defs);
-    el("rect", { x: -9000, y: -9000, width: 22000, height: 22000, fill: "#fff" }, m);
+    el("rect", { x: -9000, y: -9000, width: 22000, height: 22000, fill: "white" } /* "white", not "#fff": dark mode recolours #fff rects */, m);
     el("path", { d: SF, fill: "#000" }, m);
     const md = el("mask", { id: "noSFdecor", maskUnits: "userSpaceOnUse", x: -9000, y: -9000, width: 22000, height: 22000 }, defs);
-    el("rect", { x: -9000, y: -9000, width: 22000, height: 22000, fill: "#fff" }, md);
+    el("rect", { x: -9000, y: -9000, width: 22000, height: 22000, fill: "white" } /* "white", not "#fff": dark mode recolours #fff rects */, md);
     el("path", { d: SF.replace("V1835H150Z", "V1795H150Z"), fill: "#000" }, md); // stops short of Daly City's terminal badge
     const big = el("g", { class: "bigbart" }, root);
     // BART's four SF lines as one striped band, labelled with the BART logo.
@@ -404,6 +404,7 @@
 
   (stationDecor.MLPT || []).filter((e) => e.classList.contains("tick")).forEach((e) => e.setAttribute("visibility", "hidden"));
 
+  const pillsOf = {}; // complex id -> its transfer pills, for highlighting in the Muni view
   for (const c of OV.complexes) for (const m of c.members) {
     if (m === c.bart || !OV.pos[m]) continue;
     let a = posOf(c.id);
@@ -417,6 +418,7 @@
       const u = unit(b[0] - a[0], b[1] - a[1]), ext = Math.max(0, (n * (SYSTEM.MUNI.w + 1.5)) / 2 + 3 - ow / 2);
       b = [b[0] + u[0] * ext, b[1] + u[1] * ext];
     }
+    (pillsOf[c.id] ||= []).push([a, b, ow, iw]);
     el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#4f585e", "stroke-width": ow, "stroke-linecap": "round" }, g);
     el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#fff", "stroke-width": iw, "stroke-linecap": "round" }, g);
   }
@@ -433,7 +435,7 @@
     }
   }
 
-  const placed = [];
+  const placed = [], FOLDED = new Set(OV.folded || []);
   for (const st of STN) {
     if (isBart(st.id) || !OV.pos[st.id]) continue;
     const id = sel(st.id);
@@ -441,8 +443,9 @@
     const [x, y] = posOf(id), syss = systemsOf(id).filter((a) => a !== "BART");
     const single = syss.length === 1 ? syss[0] : null;
     const g = el("g", { class: "ostation" + (single ? ` osys sys-${single}` : ""), "data-id": id, tabindex: 0, role: "button", "aria-label": FULLNAME(id) }, oStationLayer);
-    el("circle", { class: "hit", cx: x, cy: y, r: 22 }, g);
     stationEls[id] = { g, x, y, labels: [], syss, other: true };
+    if (FOLDED.has(id)) continue; // an extra record on top of a regular stop: that stop draws the marker
+    el("circle", { class: "hit", cx: x, cy: y, r: 22 }, g);
     placed.push(id);
   }
   function placeOtherLabels() {
@@ -669,6 +672,24 @@
   // ---------- Legend ----------
   // First departure to last arrival across the operator's timetable.
   function clock12(m) { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; }
+  // When BART's first trains leave, by day type, for the "Daytime Service" heading.
+  function bartStarts() {
+    const first = { wk: Infinity, sa: Infinity, su: Infinity };
+    for (const p of TR.patterns) {
+      if (TR.routes[p.r][0] !== "BART") continue;
+      for (const [svc, start] of p.t) {
+        const mask = TR.services[svc][2], m = ((start % 1440) + 1440) % 1440;
+        if (m < 180 || m > 720) continue; // morning starts only
+        if (mask & 31) first.wk = Math.min(first.wk, m);
+        if (mask & 32) first.sa = Math.min(first.sa, m);
+        if (mask & 64) first.su = Math.min(first.su, m);
+      }
+    }
+    const hr = (m) => { const h = Math.ceil(m / 60); return `${((h + 11) % 12) + 1}${h < 12 ? "am" : "pm"}`; }; // roughly: the hour service is under way
+    const { wk, sa, su } = first;
+    if (hr(wk) === hr(sa) && hr(sa) === hr(su)) return `Every day ${hr(wk)}`;
+    return [["Mon–Fri", wk], ["Sat", sa], ["Sun", su]].filter(([, m]) => isFinite(m)).map(([d, m]) => `${d} ${hr(m)}`).join(" · ");
+  }
   function serviceHours(ag, specials = false) {
     const span = { wk: [Infinity, -Infinity], we: [Infinity, -Infinity] };
     const day = (m) => ((((m - 180) % 1440) + 1440) % 1440) + 180;
@@ -731,7 +752,7 @@
     mk.setAttribute("viewBox", `0 0 ${W} ${12 + Math.ceil(rows.length / 2) * rh}`);
 
     // BART
-    const bt = legendSection("bart", `<img src="assets/bart-logo.svg" alt="BART"> Daytime Service <i>(Every day until 9pm)</i>`, true), bh = 28;
+    const bt = legendSection("bart", `<img src="assets/bart-logo.svg" alt="BART"> <span class="lg-title"><span>Daytime Service</span><small>${bartStarts()} – 9pm</small></span>`, true), bh = 28;
     Object.entries(LINE_STYLE).forEach(([key, s], i) => {
       const ry = 6 + i * bh, cy = ry + bh / 2;
       const row = el("g", { class: "lrow", "data-line": key, tabindex: 0, role: "button", "aria-label": "Show " + s.name }, bt);
@@ -841,7 +862,52 @@
     };
     const btn = $("sheetMin");
     const setMin = (min) => { layout.classList.toggle("sheet-min", min); btn.textContent = min ? "▲" : "▼"; btn.setAttribute("aria-label", min ? "Show panel" : "Hide panel"); requestAnimationFrame(() => { if (!userMoved) goHome(); }); };
-    tabs.forEach((b) => (b.onclick = () => (b.dataset.tab === tab && !layout.classList.contains("sheet-min") ? setMin(true) : (show(b.dataset.tab), setMin(false)))));
+    let swallowClick = false;
+    tabs.forEach((b) => (b.onclick = () => {
+      if (swallowClick) { swallowClick = false; return; } // that was the end of a drag, not a tap
+      b.dataset.tab === tab && !layout.classList.contains("sheet-min") ? setMin(true) : (show(b.dataset.tab), setMin(false));
+    }));
+    // Drag the sheet by its grab bar or tabs: it follows your finger; a hard flick down (or near-closed) slides it away.
+    const panel = document.querySelector(".panel"), tabBar = document.querySelector(".sheet-tabs");
+    let drag = null;
+    const barH = () => tabBar.getBoundingClientRect().height + 14;
+    const maxH = () => layout.getBoundingClientRect().height * 0.92;
+    const slideAway = () => {
+      panel.classList.remove("dragging");
+      panel.style.maxHeight = "none"; panel.style.height = barH() + "px";
+      setTimeout(() => { setMin(true); panel.style.height = ""; panel.style.maxHeight = ""; }, 240);
+    };
+    for (const area of [document.querySelector(".sheet-grab"), tabBar]) area.addEventListener("pointerdown", (e) => {
+      if (!mq.matches) return;
+      drag = { y0: e.clientY, h0: panel.getBoundingClientRect().height, moved: false, pts: [[e.clientY, performance.now()]], id: e.pointerId, area };
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.y0;
+      if (!drag.moved) {
+        if (Math.abs(dy) < 6) return;
+        drag.moved = true;
+        drag.area.setPointerCapture?.(e.pointerId);
+        panel.classList.add("dragging");
+        if (layout.classList.contains("sheet-min")) { setMin(false); drag.h0 = barH(); }
+      }
+      drag.pts.push([e.clientY, performance.now()]); if (drag.pts.length > 6) drag.pts.shift();
+      if (tab === "plan") { panel.style.maxHeight = "none"; panel.style.height = Math.min(maxH(), Math.max(barH(), drag.h0 - dy)) + "px"; }
+    });
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      if (!d.moved) return;
+      swallowClick = true; setTimeout(() => (swallowClick = false), 50);
+      panel.classList.remove("dragging");
+      const [[y1, t1], [y2, t2]] = [d.pts[0], d.pts[d.pts.length - 1]], v = (y2 - y1) / Math.max(1, t2 - t1); // px per ms, down is +
+      const h = panel.getBoundingClientRect().height, dy = e.clientY - d.y0;
+      if (v > 0.6 || (tab === "plan" ? h < barH() + 70 : dy > 80)) slideAway();
+      else if (tab === "plan" && v < -0.6) panel.style.height = Math.round(maxH() * 0.85) + "px";
+      requestAnimationFrame(() => setTimeout(() => { if (!userMoved) goHome(); }, 260));
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
     btn.onclick = () => setMin(!layout.classList.contains("sheet-min"));
     const place = () => {
       if (mq.matches) { $("sheetLegend").append(hud); show(tab); }
@@ -1017,21 +1083,23 @@
   const sysLetter = { CT: "CT", AMTK: "CC", ACE: "ACE", SMART: "SM", VTA: "LR", SFBF: "⛴", GGF: "⛴" };
   const badges = (list) => `<span class="lb">${list.join("")}</span>`;
   function stationBadges(id) {
-    const out = [];
+    const groups = []; // one group per service: its logo, then its line letters (which share borders)
     for (const m of members(id)) {
-      if (isBart(m)) out.push(logoBadge("BART"), ...Object.keys(LINE_STYLE).filter((l) => bartLines[ab(m)]?.has(l)).map(bartBadge));
+      const g = [];
+      if (isBart(m)) g.push(logoBadge("BART"), ...Object.keys(LINE_STYLE).filter((l) => bartLines[ab(m)]?.has(l)).map(bartBadge));
       else if (agencyOf(m) === "VTA") {
-        out.push(logoBadge("VTA"));
+        g.push(logoBadge("VTA"));
         const lines = [...new Set(TR.patterns.filter((p) => p.s.some((i) => TR.stations[i][0] === m)).map((p) => TR.routes[p.r][1]))].filter((n) => VTA_LINES.includes(n)).sort();
-        out.push(...lines.map((n) => badge(VTA_COLORS[n], darker(VTA_COLORS[n]), n[0], false)));
+        g.push(...lines.map((n) => badge(VTA_COLORS[n], darker(VTA_COLORS[n]), n[0], false)));
       } else if (agencyOf(m) === "MUNI") {
         if (!svg.classList.contains("muni-on")) continue; // Muni is only listed while it's switched on
-        out.push(logoBadge("MUNI"));
+        g.push(logoBadge("MUNI"));
         const lines = [...new Set(TR.patterns.filter((p) => p.s.some((i) => TR.stations[i][0] === m)).map((p) => TR.routes[p.r][1].trim()))].sort();
-        out.push(...lines.map((n) => badge(MUNI_COLORS[n], darker(MUNI_COLORS[n]), n, false)));
-      } else out.push(LOGO[agencyOf(m)] ? logoBadge(agencyOf(m)) : badge(SYSTEM[agencyOf(m)].color, darker(SYSTEM[agencyOf(m)].color), sysLetter[agencyOf(m)], false));
+        g.push(...lines.map((n) => badge(MUNI_COLORS[n], darker(MUNI_COLORS[n]), n, false)));
+      } else g.push(LOGO[agencyOf(m)] ? logoBadge(agencyOf(m)) : badge(SYSTEM[agencyOf(m)].color, darker(SYSTEM[agencyOf(m)].color), sysLetter[agencyOf(m)], false));
+      groups.push(`<span class="svc">${g.join("")}</span>`);
     }
-    return badges([...new Set(out)]);
+    return badges([...new Set(groups)]);
   }
   const chip = (l) => {
     if (l.agency === "BART") return badges([logoBadge("BART"), bartBadge(bartLine(l.route))]);
@@ -1254,14 +1322,24 @@
     const s = stationEls[id];
     if (!s) return;
     s.g.classList.add("hl");
+    if (s.bart && svg.classList.contains("muni-on") && ["EMBR", "MONT", "POWL", "CIVC", "16TH", "24TH", "GLEN", "BALB"].includes(s.bart)) {
+      // Muni view: BART's own marks are hidden here, so outline the transfer pill (or mark the BART band) instead.
+      const pills = pillsOf[id] || [];
+      for (const [p, q, ow, iw] of pills) {
+        el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: RED, "stroke-width": ow + 4, "stroke-linecap": "round" }, hoverOver);
+        el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#fff", "stroke-width": iw, "stroke-linecap": "round" }, hoverOver);
+      }
+      if (!pills.length) { const S = MAP.stations[s.bart]; el("line", { x1: 814 - 22, y1: S.y, x2: 814 + 22, y2: S.y, stroke: RED, "stroke-width": 9, "stroke-linecap": "round" }, hoverOver); }
+    }
     if (s.bart) {
       for (const e of stationDecor[s.bart] || []) {
         const fill = e.getAttribute("fill"), b = e.getBBox(), small = Math.max(b.width, b.height) < 30;
         if (small && !e.classList.contains("tick")) continue; // letters inside terminal squares stay as they are
         if (fill === "#ffffff") { if (b.width > 50) e.classList.add("hl-fill"); continue; } // transfer circles turn red
         const c = e.cloneNode(false), w = parseFloat(e.getAttribute("stroke-width")) || 0;
-        c.removeAttribute("class");
+        c.setAttribute("class", "hl-bart"); // hidden with BART's own marks where the Muni view covers them
         c.setAttribute("stroke", RED); c.setAttribute("stroke-width", w + 9); c.setAttribute("stroke-linejoin", "round");
+        c.setAttribute("stroke-linecap", "square"); // the red edge carries round the ends of ticks and connectors too
         if (fill !== "none") c.setAttribute("fill", RED);
         hoverUnder.appendChild(c);
       }
@@ -1280,7 +1358,7 @@
       c.setAttribute("class", "otick-hl");
       hoverUnder.appendChild(c);
     }
-    const rotated = s.labels.find((t) => t.getAttribute("transform"));
+    const rotated = s.labels.find((t) => /rotate/.test(t.getAttribute("transform") || "")); // a truly angled label (not just moved)
     if (rotated && rotated.tagName === "text") {
       const b = rotated.getBBox();
       el("rect", { class: "hl-box", x: b.x - 6, y: b.y - 3, width: b.width + 12, height: b.height + 6, rx: 5, transform: rotated.getAttribute("transform") }, hoverOver);
@@ -1289,6 +1367,15 @@
     const off = currentLayout().labels[id] || { dx: 0, dy: 0 };
     const boxes = s.labels.filter((t) => t.tagName === "text" && !t.classList.contains("note") && t.getComputedTextLength() > 0)
       .map((t) => { const b = t.getBBox(); return { x: b.x + off.dx, y: b.y + off.dy, width: b.width, height: b.height }; });
+    // The station's icons beside its name (parking, rail connections) are part of the outline too.
+    if (boxes.length) for (const e of attachedTo(id, s)) {
+      if (e.classList.contains("hit")) continue;
+      const b = e.getBBox(); if (!b.width || !b.height) continue;
+      const m = e.transform.baseVal.consolidate()?.matrix || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; // position and scale
+      const xs = [], ys = [];
+      for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) { xs.push(m.a * x + m.c * y + m.e); ys.push(m.b * x + m.d * y + m.f); }
+      boxes.push({ x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) });
+    }
     if (boxes.length) {
       const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
       const x1 = Math.max(...boxes.map((b) => b.x + b.width)), y1 = Math.max(...boxes.map((b) => b.y + b.height));
@@ -1313,6 +1400,101 @@
     tooltip.style.left = p.x - r.left + "px"; tooltip.style.top = p.y - r.top + "px";
     tooltip.style.setProperty("--s", Math.min(1.6, Math.max(0.75, Math.sqrt(HOME.w / view.w))).toFixed(3));
   }
+  // Caltrain service at a station: Express / Limited / local, the South County trains, and how many trains stop.
+  const CT_INFO = (() => {
+    const info = {};
+    for (const p of TR.patterns) {
+      const [ag, type] = TR.routes[p.r];
+      if (ag !== "CT") continue;
+      let wk = 0, we = 0;
+      for (const [svc] of p.t) { const mask = TR.services[svc][2]; if (mask & 31) wk++; if (mask & 96) we++; }
+      for (const i of p.s) {
+        const sid = TR.stations[i][0], o = (info[sid] ||= { types: new Set(), wk: 0, we: 0 });
+        o.types.add(type); o.wk += wk; o.we += we;
+      }
+    }
+    return info;
+  })();
+  function caltrainNote(id) {
+    const m = members(id).find((x) => agencyOf(x) === "CT"), o = m && CT_INFO[m];
+    if (!o) return "";
+    const parts = [];
+    if (o.types.has("Express")) parts.push("<b>Express stop</b>");
+    else if (o.types.has("Limited")) parts.push("<i>Limited stop</i>");
+    else if ([...o.types].some((t) => t.startsWith("Local"))) parts.push("Local trains only");
+    if (o.types.has("South County") && ![...o.types].some((t) => t !== "South County")) parts.push("<i>South County Connector</i>");
+    if (o.wk && o.wk < 16) parts.push(`<i>Select service: ${o.wk} weekday trains</i>`);
+    if (!o.we) parts.push("<i>No weekend trains</i>");
+    if (!o.wk) parts.push("<i>Weekends only</i>");
+    return parts.join(" · ");
+  }
+  // For Capitol Corridor, ACE, SMART and the ferries: how many departures, when, peak-only patterns, weekends.
+  const NOTE_AGS = ["AMTK", "ACE", "SMART", "SFBF", "GGF", "BART"];
+  const svcDay = (t) => ((((t - 180) % 1440) + 1440) % 1440) + 180; // minutes into a 3am-to-3am service day
+  const STOP_INFO = (() => {
+    const info = {};
+    for (const p of TR.patterns) {
+      const ag = TR.routes[p.r][0];
+      if (!NOTE_AGS.includes(ag)) continue;
+      const dest = TR.stations[p.s[p.s.length - 1]][0];
+      p.s.forEach((si, k) => {
+        if (k === p.s.length - 1) return; // arriving at the end of the line isn't a departure
+        const o = (info[TR.stations[si][0]] ||= { wk: new Set(), we: new Set(), dirs: {} });
+        for (const [svc, start, oi] of p.t) {
+          const mask = TR.services[svc][2], t = start + p.o[oi][k];
+          if (mask & 31) { o.wk.add(t); (o.dirs[dest] ||= new Set()).add(t); }
+          if (mask & 96) o.we.add(t);
+        }
+      });
+    }
+    return info;
+  })();
+  function serviceNote(id) {
+    const ms = members(id).filter((m) => STOP_INFO[m]), out = [];
+    for (const m of ms) {
+      const ag = agencyOf(m), o = STOP_INFO[m], wk = [...o.wk].map(svcDay).sort((x, y) => x - y), we = o.we.size;
+      if (ag === "BART") continue; // BART has its own note
+      const unit = SYSTEM[ag].ferry ? "sailings" : "trains", parts = [];
+      if (wk.length) parts.push(`${wk.length} weekday ${unit}, ${clock12(wk[0])}–${clock12(wk[wk.length - 1])}`);
+      const day = (t) => ((t % 1440) + 1440) % 1440, peak = (t) => (day(t) >= 300 && day(t) < 600) || (day(t) >= 900 && day(t) < 1200);
+      const am = (t) => day(t) >= 240 && day(t) < 660, pm = (t) => day(t) >= 900 && day(t) < 1260;
+      if (wk.length && wk.every(am)) parts.push("<b>Weekday mornings only</b>");
+      else if (wk.length && wk.every(pm)) parts.push("<b>Weekday evenings only</b>");
+      else if (wk.length && wk.every(peak)) {
+        parts.push("<b>Weekday peak only</b>");
+        const dirs = Object.entries(o.dirs).filter(([d]) => d !== m);
+        if (dirs.length > 1) parts.push(dirs.map(([d, ts]) => { const am = [...ts].filter((t) => day(t) < 720).length * 2 > ts.size; return `<i>to ${esc(NAME(sel(d)))} ${am ? "mornings" : "evenings"}</i>`; }).join(", "));
+      }
+      if (!we) parts.push("<i>No weekend service</i>");
+      else if (we < wk.length / 2) parts.push(`<i>Weekends: ${we} ${unit}</i>`);
+      if (parts.length) out.push((ms.length > 1 ? `${esc(SYSTEM[ag].name)}: ` : "") + parts.join(" · "));
+    }
+    return out.join("<br>");
+  }
+  // BART: first and last trains, where you can change, and the notes on BART's own map.
+  const BART_NOTES = {
+    MCAR: "<b>Timed transfer (southbound)</b>: trains wait for each other here",
+    "19TH": "<b>Timed transfer (northbound)</b>: trains wait for each other here",
+    PITT: "<b>Change trains at the transfer platform</b> for Pittsburg Center and Antioch",
+    PCTR: "eBART: change at Pittsburg/Bay Point for the rest of BART",
+    ANTC: "eBART: change at Pittsburg/Bay Point for the rest of BART",
+    SFIA: "Airport station (fare includes an SFO surcharge) · <i>after 9pm, change here for Millbrae</i>",
+    MLBR: "<i>After 9pm, change at SFO for trains to and from Millbrae</i>",
+    COLS: "Change here for the <b>OAK Airport</b> connector",
+    OAKL: "Airport connector to Coliseum (fare includes an OAK surcharge)",
+    BAYF: "Change here between the Blue line and the Green/Orange lines",
+    BALB: "Muni Metro J, K and M lines",
+  };
+  function bartNote(id) {
+    const m = members(id).find(isBart);
+    if (!m) return "";
+    const parts = [], code = ab(m), o = STOP_INFO[m];
+    if (BART_NOTES[code]) parts.push(BART_NOTES[code]);
+    const others = [...new Set(members(id).filter((x) => !isBart(x)).map(agencyOf))].filter((x) => x !== "MUNI" || svg.classList.contains("muni-on"));
+    if (others.length) parts.push(`Connects to ${others.map((x) => esc(SYSTEM[x].name)).join(", ")}`);
+    if (o && o.wk.size) { const wk = [...o.wk].map(svcDay).sort((x, y) => x - y); parts.push(`<i>Weekdays ${clock12(wk[0])}–${clock12(wk[wk.length - 1])}</i>`); }
+    return parts.join("<br>");
+  }
   function showTip(id) {
     tipId = id;
     highlight(id);
@@ -1324,7 +1506,8 @@
       const t = RIDERS[state.rider].table;
       extra = ` · BART ${money(t ? fare(t, ab(bartOf(last)), ab(bartOf(id))) : 0)}`;
     }
-    tooltip.innerHTML = `${stationBadges(id)}<span>${esc(NAME(id))}${extra}</span>`;
+    const ct = [bartNote(id), caltrainNote(id), serviceNote(id)].filter(Boolean).join("<br>");
+    tooltip.innerHTML = `${stationBadges(id)}<span>${esc(NAME(id))}${extra}${ct ? `<small class="tip-note">${ct}</small>` : ""}</span>`;
     placeTip();
     tooltip.hidden = false;
   }
@@ -1547,6 +1730,68 @@
   drawFareMarks();
   bartLinePts();
   placeOtherLabels();
+  // Terminus badges, like BART's: a coloured square with the line's letter at the end of each rail line.
+  {
+    const SHORT = { CT: "CT", AMTK: "CC", ACE: "ACE", SMART: "SM" };
+    const longest = new Map(); // line key -> its longest run
+    for (const p of TR.patterns) {
+      const [ag, short] = TR.routes[p.r];
+      if (!(ag in SHORT) && ag !== "VTA" && ag !== "MUNI") continue;
+      if (ag === "VTA" && !VTA_LINES.includes(short.trim())) continue;
+      const key = `${ag}:${short.trim()}`; // each service's longest run (Caltrain's South County trains end at Gilroy)
+      if (!longest.has(key) || p.s.length > longest.get(key).length) longest.set(key, p.s.map((i) => TR.stations[i][0]));
+    }
+    const byStation = new Map();
+    for (const [key, seq] of longest) {
+      const [ag, line] = key.split(":");
+      const color = ag === "VTA" ? VTA_COLORS[line] : ag === "MUNI" ? MUNI_COLORS[line] : SYSTEM[ag].color;
+      const letter = ag === "VTA" ? line[0] : ag === "MUNI" ? line : SHORT[ag];
+      const lineKey = ag === "VTA" || ag === "MUNI" ? line : ag;
+      for (const [end, next] of [[seq[0], seq[1]], [seq[seq.length - 1], seq[seq.length - 2]]]) {
+        const id = sel(end);
+        if (!stationEls[id] || !OV.pos[end] || !OV.pos[next]) continue;
+        (byStation.get(id) || byStation.set(id, []).get(id)).push({ ag, line: lineKey, color, letter, end, next });
+      }
+    }
+    for (const [id, list] of byStation) {
+      const s = stationEls[id], seen = new Set(), [x, y] = [s.x, s.y];
+      // Point the row of badges away from the line, past the end of the track.
+      const a = OV.pos[list[0].end], b = OV.pos[list[0].next], [ux, uy] = unit(a[0] - b[0], a[1] - b[1]);
+      // Each system's logo, then its line letters (VTA, Muni), in one row like the tooltips.
+      const items = [], logoDone = new Set();
+      for (const t of list) {
+        if (seen.has(t.ag + t.line)) continue; seen.add(t.ag + t.line);
+        if (t.ag === "VTA" && ((t.line === "Green Line" && /old-ironsides/.test(t.end)) || (t.line === "Blue Line" && /baypointe/.test(t.end)))) continue; // ends that sit on the Orange Line
+        if (t.ag === "CT" && !/^CT:(san-francisco|gilroy)$/.test(t.end)) continue; // Caltrain's ends are San Francisco and Gilroy
+        if (t.ag === "SMART" && /larkspur/.test(t.end)) continue; // only Windsor is marked
+        if (LOGO[t.ag] && !logoDone.has(t.ag)) { logoDone.add(t.ag); items.push({ ...t, logo: true }); }
+        if (t.ag === "VTA" || t.ag === "MUNI" || !LOGO[t.ag]) items.push(t);
+      }
+      if (!items.length) continue;
+      const size = list.some((t) => t.ag === "VTA" || t.ag === "MUNI") ? 24 : 30;
+      const widthOf = (t) => (t.logo ? size * (LOGO[t.ag].wide ? LOGO[t.ag].wide * 0.55 : 1) : size); // letter tiles are square (ACE too)
+      const gapAfter = () => 0; // logo and line letters touch, as one merged block like BART's
+      const W = items.reduce((sum, t, i) => sum + widthOf(t) + (i < items.length - 1 ? gapAfter(t, items[i + 1]) : 0), 0);
+      // Past the end of the track: along the line by the gap, plus half the row when the line runs sideways.
+      const gap = (CX[id] ? 30 : 18) + (Math.abs(ux) > 0.9 ? W / 2 : size / 2);
+      let left = x + ux * gap - W / 2;
+      const cy = y + uy * gap;
+      items.forEach((t, i) => {
+        const w = widthOf(t), cx = left + w / 2; left += w + gapAfter(t, items[i + 1]);
+        const g = el("g", { class: "terminus" + (t.ag === "MUNI" ? " sys-MUNI" : "") }, s.g);
+        if (t.logo) {
+          const L = LOGO[t.ag], inv = !!L.invert;
+          el("rect", { x: cx - w / 2 + 1, y: cy - size / 2 + 1, width: w - 2, height: size - 2, rx: 2, fill: inv ? SYSTEM[t.ag].color : "#ffffff", stroke: inv ? darker(SYSTEM[t.ag].color) : "#b8bec4", "stroke-width": 2 }, g);
+          const pad = inv ? size * 0.16 : size * 0.08;
+          el("image", { href: L.src, x: cx - w / 2 + pad, y: cy - size / 2 + pad, width: w - 2 * pad, height: size - 2 * pad, class: inv ? "inv" : "" }, g);
+          return;
+        }
+        el("rect", { x: cx - w / 2 + 1, y: cy - size / 2 + 1, width: w - 2, height: size - 2, rx: 2, fill: t.color, stroke: darker(t.color), "stroke-width": 2 }, g);
+        const fs = size * (t.letter.length > 2 ? 0.46 : t.letter.length > 1 ? 0.5 : 0.68), squeeze = t.letter.length > 2; // ACE: squeezed to fit, like the tooltips
+        txt(g, { x: cx, y: cy + fs * 0.36, "font-size": fs, "font-weight": 700, "text-anchor": "middle", fill: "#fff", ...(squeeze ? { textLength: w * 0.74, lengthAdjust: "spacingAndGlyphs" } : {}) }, t.letter);
+      });
+    }
+  }
   goHome(); requestAnimationFrame(goHome); // once the legend and panels have their final size
   // Caltrain: Limited stops are italic; Express stops are slightly bold.
   {
@@ -1566,16 +1811,25 @@
     if (s.attached) return s.attached;
     const out = [...s.g.querySelectorAll("rect.hit"), ...[...s.g.children].filter((c) => c.tagName === "g" && c.classList.contains("olabel"))];
     if (s.bart) {
-      const boxes = s.labels.filter((t) => t.tagName === "text").map((t) => t.getBBox());
-      if (boxes.length) {
-        const x0 = Math.min(...boxes.map((b) => b.x)), x1 = Math.max(...boxes.map((b) => b.x + b.width));
-        const y0 = Math.min(...boxes.map((b) => b.y)), y1 = Math.max(...boxes.map((b) => b.y + b.height));
-        for (const e of decorEls) {
-          if (e.tagName !== "path" || e.classList.contains("tick")) continue;
-          const b = e.getBBox(), m = e.transform.baseVal.consolidate()?.matrix, ex = b.x + (m ? m.e : 0), ey = b.y + (m ? m.f : 0);
-          if (b.width < 60 && b.height < 60 && ex + b.width > x0 - 120 && ex < x1 + 120 && ey < y1 && ey + b.height > y0) out.push(e);
-        }
+      // Icons that sit right against the name, and icons right against those (e.g. P then a rail icon).
+      const set = s.labels.filter((t) => t.tagName === "text").map((t) => t.getBBox());
+      const baseShift = (e) => { // the icon's own placement, ignoring any layout-editor nudge
+        const t = e.dataset.base !== undefined ? e.dataset.base : e.getAttribute("transform") || "";
+        const mt = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)/.exec(t); return mt ? [+mt[1], +mt[2]] : [0, 0];
+      };
+      const cands = decorEls.filter((e) => e.tagName === "path" && !e.classList.contains("tick")).map((e) => {
+        const b = e.getBBox(), [dx, dy] = baseShift(e); return { e, x: b.x + dx, y: b.y + dy, w: b.width, h: b.height };
+      }).filter((c) => c.w < 60 && c.h < 60);
+      const touches = (c, b) => {
+        const gapX = Math.max(b.x - (c.x + c.w), c.x - (b.x + b.width)), overlapY = Math.min(c.y + c.h, b.y + b.height) - Math.max(c.y, b.y);
+        return gapX <= 14 && overlapY >= Math.min(c.h, b.height) * 0.4;
+      };
+      const taken = new Set();
+      for (let grew = true, n = 0; grew && n < 6; n++) {
+        grew = false;
+        for (const c of cands) if (!taken.has(c) && set.some((b) => touches(c, b))) { taken.add(c); set.push({ x: c.x, y: c.y, width: c.w, height: c.h }); grew = true; }
       }
+      for (const c of taken) out.push(c.e);
     }
     return (s.attached = out);
   }
