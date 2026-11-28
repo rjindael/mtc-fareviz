@@ -1,0 +1,45 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect site files
+        run: |
+          mkdir _site
+          cp -r index.html style.css app.js planner.js layout.js data.js map.js transit.js overlay.js sw.js assets .nojekyll _site/
+      - name: Stamp files with content hashes
+        working-directory: _site
+        run: |
+          # Each script and stylesheet URL gets its own hash, so browsers fetch a file again only when it changes.
+          for f in style.css data.js map.js transit.js overlay.js planner.js layout.js app.js; do
+            h=$(sha256sum "$f" | cut -c1-10)
+            sed -i "s|\"$f\"|\"$f?v=$h\"|" index.html
+          done
+          # The offline cache is named after everything in the site, so a new deploy replaces it.
+          h=$(find . -type f ! -name sw.js -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
+          sed -i "s|mtc-fareviz-dev|mtc-fareviz-$h|" sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

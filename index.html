@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MTC Fareviz</title>
+  <meta name="description" content="Bay Area public transportation fare visualizer">
+  <meta name="author" content="rjindael">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400;1,700&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Theme before first paint: saved choice, else the system setting.
+    (function () { var t = null; try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./">
+      <img src="assets/mtc-logo.svg" alt="MTC" width="46" height="44">
+      <span>Fareviz</span>
+    </a>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" title="Toggle dark mode">☾ Dark</button>
+  </header>
+
+  <main class="layout">
+    <section class="map-wrap" aria-label="System map">
+      <svg id="map" role="img" aria-label="Interactive Bay Area rail and ferry map"></svg>
+      <div class="legend-hud" id="legendSvg" role="group" aria-label="Legend"></div>
+      <div class="map-controls">
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        <button type="button" id="zoomAll" aria-label="Show whole region">⤢</button>
+        <button type="button" id="zoomReset" aria-label="Reset view">⟲</button>
+      </div>
+      <div class="legend" id="legend" hidden></div>
+      <div class="tooltip" id="tooltip" hidden></div>
+    </section>
+
+    <aside class="panel">
+      <section class="block">
+        <h2>Trip Planner</h2>
+        <ol class="stops" id="stops"></ol>
+        <div class="row-links">
+          <button type="button" class="link" id="addStop">+ Add stop</button>
+          <button type="button" class="link" id="reverseBtn">Reverse</button>
+          <button type="button" class="link" id="clearBtn">Clear</button>
+        </div>
+        <div class="grid3">
+          <label>Date<input type="date" id="date"></label>
+          <label>Time<select id="time"></select></label>
+          <label>&nbsp;<select id="when"><option value="depart">Depart</option><option value="arrive">Arrive by</option></select></label>
+        </div>
+        <div class="grid2">
+          <label>Rider
+            <select id="rider">
+              <option value="adult">Adult</option>
+              <option value="youth">Youth (5-18)</option>
+              <option value="senior">Senior (65+)</option>
+              <option value="disabled">Disabled (RTC)</option>
+              <option value="start">Clipper START</option>
+              <option value="child">Child (4 and under)</option>
+            </select>
+          </label>
+          <label>Return
+            <span class="inline"><input type="checkbox" id="roundTrip" aria-label="Round trip"><select id="returnTime" disabled aria-label="Return time"></select></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="block" id="resultsBlock" hidden>
+        <div id="results"></div>
+      </section>
+
+      <section class="block" id="costBlock" hidden>
+        <h2>Cost Over Time</h2>
+        <div class="grid2">
+          <label>Trips per week<input type="number" id="perWeek" min="0" max="100" step="1" value="5"></label>
+          <label>Yearly fare increase<span class="inline"><input type="number" id="rate" min="0" max="25" step="0.1" value="3"> %</span></label>
+          <label>Increases
+            <select id="cadence"><option value="2">Every 2 years</option><option value="1">Every year</option></select>
+          </label>
+          <label>Through<input type="number" id="untilYear" step="1"></label>
+        </div>
+        <div id="projection"></div>
+      </section>
+
+      <footer class="about">
+        <p>Fares and schedules from official GTFS feeds:<br><span id="feedInfo"></span>.<br><br>Original system map © BART.</p>
+        <p class="disclaimer">Not affiliated with or endorsed by the MTC, BART, Caltrain, MUNI, VTA, SMART, SF Bay Ferry, or Golden Gate Ferry.<br><br><a href="https://github.com/rjindael/mtc-fareviz">mtc-fareviz</a> by <a href="https://github.com/rjindael">@rjindael</a></p>
+      </footer>
+    </aside>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="map.js"></script>
+  <script src="transit.js"></script>
+  <script src="overlay.js"></script>
+  <script src="planner.js"></script>
+  <script src="layout.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
