@@ -36,6 +36,8 @@
     BART: { src: "assets/bart-logo.svg" }, MUNI: { src: "assets/muni-logo.svg" }, CT: { src: "assets/caltrain-logo.svg", invert: true }, AMTK: { src: "assets/capitol-corridor-icon.png" },
     SMART: { src: "assets/smart-logo.svg", wide: 3.5 }, VTA: { src: "assets/vta-logo.svg" }, GGF: { src: "assets/golden-gate-logo.png" },
   };
+  // Bus operators: not on the map, but trips can ride their buses between stations.
+  for (const [k, o] of Object.entries(PL.busOps)) if (!SYSTEM[k]) SYSTEM[k] = { name: o.name, color: o.color, bus: true };
   const STN = PL.stations();
   const BY = Object.fromEntries(STN.map((s) => [s.id, s]));
   const CX = Object.fromEntries(OV.complexes.map((c) => [c.id, c]));
@@ -71,6 +73,7 @@
   }
 
   // ---------- BART lines ----------
+  const BUS_ICON = "M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"; // bus symbol (Material "directions_bus")
   const PLANE = "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"; // airport symbol (Material "flight")
   const LINE_STYLE = {
     red: { color: "#ed1c24", name: "Red Line", letter: "R", route: "Richmond – Millbrae" },
@@ -720,7 +723,16 @@
     try { const v = localStorage.getItem("legend-" + key); if (v) open = v === "1"; } catch (e) {}
     const set = (o) => { sec.classList.toggle("collapsed", !o); head.setAttribute("aria-expanded", o); try { localStorage.setItem("legend-" + key, o ? "1" : "0"); } catch (e) {} };
     set(open);
-    head.onclick = () => set(sec.classList.contains("collapsed"));
+    let timer = 0;
+    head.onclick = () => { // the section slides open or shut
+      const o = sec.classList.contains("collapsed");
+      clearTimeout(timer); body.classList.remove("sliding"); body.style.height = "";
+      if (o) set(true);
+      const h = body.getBoundingClientRect().height;
+      body.classList.add("sliding"); body.style.height = (o ? 0 : h) + "px"; void body.getBoundingClientRect();
+      body.style.height = (o ? h : 0) + "px";
+      timer = setTimeout(() => { if (!o) set(false); body.classList.remove("sliding"); body.style.height = ""; }, 220);
+    };
     return body;
   }
   function drawLegend() {
@@ -865,7 +877,9 @@
     let swallowClick = false;
     tabs.forEach((b) => (b.onclick = () => {
       if (swallowClick) { swallowClick = false; return; } // that was the end of a drag, not a tap
-      b.dataset.tab === tab && !layout.classList.contains("sheet-min") ? setMin(true) : (show(b.dataset.tab), setMin(false));
+      if (b.dataset.tab === tab && !layout.classList.contains("sheet-min")) slideAway();
+      else if (layout.classList.contains("sheet-min")) { show(b.dataset.tab); slideOpen(); }
+      else { show(b.dataset.tab); setMin(false); }
     }));
     // Drag the sheet by its grab bar or tabs: it follows your finger; a hard flick down (or near-closed) slides it away.
     const panel = document.querySelector(".panel"), tabBar = document.querySelector(".sheet-tabs");
@@ -874,8 +888,19 @@
     const maxH = () => layout.getBoundingClientRect().height * 0.92;
     const slideAway = () => {
       panel.classList.remove("dragging");
-      panel.style.maxHeight = "none"; panel.style.height = barH() + "px";
-      setTimeout(() => { setMin(true); panel.style.height = ""; panel.style.maxHeight = ""; }, 240);
+      panel.style.height = panel.getBoundingClientRect().height + "px"; panel.style.maxHeight = "none";
+      panel.classList.add("sliding"); void panel.offsetHeight; // start from where the sheet is now
+      panel.style.height = barH() + "px";
+      setTimeout(() => { setMin(true); panel.style.height = ""; panel.style.maxHeight = ""; panel.classList.remove("sliding"); }, 240);
+    };
+    // Open from just the tabs: grow to the sheet's own height.
+    const slideOpen = () => {
+      const h0 = panel.getBoundingClientRect().height;
+      setMin(false);
+      const h1 = panel.getBoundingClientRect().height;
+      panel.classList.add("sliding"); panel.style.height = h0 + "px"; void panel.offsetHeight;
+      panel.style.height = h1 + "px";
+      setTimeout(() => { panel.style.height = ""; panel.classList.remove("sliding"); if (!userMoved) goHome(); }, 240);
     };
     for (const area of [document.querySelector(".sheet-grab"), tabBar]) area.addEventListener("pointerdown", (e) => {
       if (!mq.matches) return;
@@ -908,7 +933,7 @@
     };
     window.addEventListener("pointerup", endDrag);
     window.addEventListener("pointercancel", endDrag);
-    btn.onclick = () => setMin(!layout.classList.contains("sheet-min"));
+    btn.onclick = () => (layout.classList.contains("sheet-min") ? slideOpen() : slideAway());
     const place = () => {
       if (mq.matches) { $("sheetLegend").append(hud); show(tab); }
       else { home.insertBefore(hud, homeNext); $("sheetPlan").hidden = false; $("sheetLegend").hidden = true; layout.classList.remove("sheet-min", "tab-legend"); }
@@ -1077,6 +1102,8 @@
     const bg = L.invert ? `background:${SYSTEM[ag].color};border-color:${darker(SYSTEM[ag].color)}` : "";
     return `<i class="logo${L.wide ? " wide" : ""}${L.invert ? " inv" : ""}" style="${bg}"><img src="${L.src}" alt="${SYSTEM[ag].name}"></i>`;
   };
+  const BUS_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="${BUS_ICON}" fill="currentColor"/></svg>`;
+  const busBadge = (l) => { const c = SYSTEM[l.agency].color; return `<i class="bus" style="background:${c};border-color:${darker(c)}" title="${esc(SYSTEM[l.agency].name)}">${BUS_SVG}<span>${esc(l.route.short || SYSTEM[l.agency].name)}</span></i>`; };
   const PLANE_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" aria-label="Airport"><path d="${PLANE}" fill="currentColor"/></svg>`;
   const badge = (fill, edge, letter, dark) => letter === "✈" ? `<i style="background:${fill};border-color:${edge};color:#231f20">${PLANE_SVG}</i>` : `<i${letter.length > 2 ? ' class="squash"' : ""} style="background:${fill};border-color:${edge};color:${dark ? "#231f20" : "#fff"}">${letter.length > 2 ? `<span>${letter}</span>` : letter}</i>`;
   const bartBadge = (line) => badge(LINE_STYLE[line].color, OUTLINE[line], LINE_STYLE[line].letter, LINE_STYLE[line].dark);
@@ -1102,6 +1129,7 @@
     return badges([...new Set(groups)]);
   }
   const chip = (l) => {
+    if (l.kind === "bus") return badges([busBadge(l)]);
     if (l.agency === "BART") return badges([logoBadge("BART"), bartBadge(bartLine(l.route))]);
     const c = legColor(l);
     if (l.agency !== "VTA" && LOGO[l.agency]) return badges([logoBadge(l.agency)]);
@@ -1136,7 +1164,9 @@
     $("stops").innerHTML = html;
     $("stops").querySelectorAll("select").forEach((s) => { s.value = state.stops[+s.dataset.i] || ""; });
   }
+  const titleCase = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : t);
   function legName(l) {
+    if (l.kind === "bus") return `${SYSTEM[l.agency].name} ${l.route.short}${l.route.long && l.route.long !== l.route.short ? " " + titleCase(l.route.long) : ""}`.trim();
     if (l.agency === "BART") return LINE_STYLE[bartLine(l.route)].name;
     if (l.agency === "VTA") return `VTA ${l.route.short}`;
     if (l.agency === "MUNI") return `Muni ${l.route.short.trim()} ${l.route.long ? l.route.long.trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : ""}`.trim();
@@ -1153,7 +1183,7 @@
       html += `<div class="pair"><p class="pair-title">${p.isReturn ? "Return: " : ""}<b>${esc(NAME(p.from))}</b> → <b>${esc(NAME(p.to))}</b></p>`;
       if (!p.options.length) { html += `<p class="none">No trips found for this time.</p></div>`; return; }
       html += `<div class="options">` + p.options.map((o, oi) => {
-        const rides = o.legs.filter((l) => l.kind === "ride");
+        const rides = o.legs.filter((l) => l.kind !== "walk");
         return `<button type="button" class="opt${oi === p.pick ? " on" : ""}" data-p="${pi}" data-o="${oi}">
           <span class="t">${clock(o.dep)} – ${clock(o.arr)}</span><span class="f">${fareText(o.fare)}</span>
           <span class="m">${rides.map(chip).join("")} <b>${dur(o.minutes)}</b>${o.transfers ? ` · ${o.transfers} transfer${o.transfers > 1 ? "s" : ""}` : " · direct"}</span><span></span></button>`;
@@ -1162,10 +1192,19 @@
       const o = p.options[p.pick];
       html += `<ul class="legs">` + o.legs.map((l) => l.kind === "walk"
         ? `<li style="--c:#9aa3ab"><span class="time">${clock(l.dep)}</span> Walk to <b>${esc(NAME(l.to))}</b><div class="sub">${l.minutes} min</div></li>`
+        : l.kind === "bus" ? busLeg(l)
         : `<li style="--c:${legColor(l)}"><span class="time">${clock(l.dep)}</span> <b>${esc(NAME(l.from))}</b> ${chip(l)}<div class="sub"><b>${esc(legName(l))}</b>${l.headsign ? " toward " + esc(l.headsign) : ""} · arrive <b>${esc(NAME(l.to))}</b> at <b>${clock(l.arr)}</b></div></li>`).join("") + `</ul>`;
       html += fareTable(o) + `</div>`;
     });
     $("results").innerHTML = html + totalHtml();
+  }
+  // Bus times are estimates from how often the route runs, so they're marked as approximate.
+  function busLeg(l) {
+    const every = l.every ? (l.every % 60 === 0 ? `every ${l.every === 60 ? "hour" : l.every / 60 + " hours"}` : `about every ${l.every} min`) : "few trips";
+    const stale = PL.busOps[l.agency].stale ? ` · <span class="warn">timetable may be out of date</span>` : "";
+    return `<li style="--c:${legColor(l)}"><span class="time">~${clock(l.dep)}</span> <b>${esc(NAME(l.from))}</b> ${chip(l)}`
+      + `<div class="sub"><b>${esc(legName(l))}</b> · ${every}${stale}</div>`
+      + `<div class="sub">Walk ${l.walkIn} min to <b>${esc(l.fromStop)}</b>, ride about ${l.ride} min to <b>${esc(l.toStop)}</b>, walk ${l.walkOut} min · arrive <b>${esc(NAME(l.to))}</b> at about <b>${clock(l.arr)}</b></div></li>`;
   }
   function fareTable(o) {
     let h = `<table class="fare">`;
@@ -1260,6 +1299,7 @@
         if (pa && pb) el("line", { class: "walk-hl", x1: pa[0], y1: pa[1], x2: pb[0], y2: pb[1] }, routeLayer);
         continue;
       }
+      if (l.kind === "bus") continue; // buses aren't drawn on the map, only the stations they link
       tripSystems.add(l.agency);
       if (l.agency === "BART") {
         const line = bartLine(l.route);
@@ -1714,6 +1754,7 @@
 
   const fmt = (s) => (s && s.length === 8 ? `${+s.slice(4, 6)}/${+s.slice(6)}/${s.slice(0, 4)}` : "");
   $("feedInfo").innerHTML = Object.entries(TR.feeds).map(([k, f]) => `<a href="${esc(f.url)}">${esc(SYSTEM[k].name)}</a>`).join(", ");
+  $("busInfo").innerHTML = Object.entries(PL.busOps).map(([k, f]) => `<a href="${esc(f.url)}">${esc(f.name)}</a>${f.stale ? ` (to ${fmt(f.to)})` : ""}`).join(", ");
 
   const themeBtn = $("themeToggle") || document.createElement("button");
   const setThemeLabel = () => { themeBtn.textContent = document.documentElement.classList.contains("dark") ? "☀ Light" : "☾ Dark"; };
@@ -1768,27 +1809,32 @@
         if (t.ag === "VTA" || t.ag === "MUNI" || !LOGO[t.ag]) items.push(t);
       }
       if (!items.length) continue;
-      const size = list.some((t) => t.ag === "VTA" || t.ag === "MUNI") ? 24 : 30;
+      const size = items.every((t) => t.ag === "MUNI") ? 28 : 42; // BART's own terminal squares are 42 across; Muni's crowded ends stay smaller
       const widthOf = (t) => (t.logo ? size * (LOGO[t.ag].wide ? LOGO[t.ag].wide * 0.55 : 1) : size); // letter tiles are square (ACE too)
-      const gapAfter = () => 0; // logo and line letters touch, as one merged block like BART's
-      const W = items.reduce((sum, t, i) => sum + widthOf(t) + (i < items.length - 1 ? gapAfter(t, items[i + 1]) : 0), 0);
+      const W = items.reduce((sum, t) => sum + widthOf(t), 0); // logo and line letters touch, as one merged block like BART's
+      // A diagonal end gets its row turned across the line, as BART does at Richmond and Millbrae (the VTA Orange Line keeps its row level).
+      const diagonal = Math.abs(ux) > 0.38 && Math.abs(ux) < 0.92 && !list.some((t) => t.ag === "VTA" && t.line === "Orange Line");
+      const [px, py] = uy < 0 ? [-uy, ux] : [uy, -ux];
+      const angle = diagonal ? Math.round((Math.atan2(py, px) * 180) / Math.PI / 45) * 45 : 0;
       // Past the end of the track: along the line by the gap, plus half the row when the line runs sideways.
-      const gap = (CX[id] ? 30 : 18) + (Math.abs(ux) > 0.9 ? W / 2 : size / 2);
-      let left = x + ux * gap - W / 2;
-      const cy = y + uy * gap;
-      items.forEach((t, i) => {
-        const w = widthOf(t), cx = left + w / 2; left += w + gapAfter(t, items[i + 1]);
-        const g = el("g", { class: "terminus" + (t.ag === "MUNI" ? " sys-MUNI" : "") }, s.g);
+      const gap = (CX[id] ? 30 : 18) + (!diagonal && Math.abs(ux) > 0.9 ? W / 2 : size / 2);
+      const row = el("g", { class: "terminus-row", transform: `translate(${(x + ux * gap).toFixed(1)} ${(y + uy * gap).toFixed(1)})${angle ? ` rotate(${angle})` : ""}` }, s.g);
+      const sw = size * 0.11; // border as heavy as BART's
+      let left = -W / 2;
+      items.forEach((t) => {
+        const w = widthOf(t), cx = left + w / 2, cy = 0; left += w;
+        const g = el("g", { class: "terminus" + (t.ag === "MUNI" ? " sys-MUNI" : "") }, row);
+        const box = { x: cx - w / 2 + sw / 2, y: cy - size / 2 + sw / 2, width: w - sw, height: size - sw, rx: 3, "stroke-width": sw };
         if (t.logo) {
           const L = LOGO[t.ag], inv = !!L.invert;
-          el("rect", { x: cx - w / 2 + 1, y: cy - size / 2 + 1, width: w - 2, height: size - 2, rx: 2, fill: inv ? SYSTEM[t.ag].color : "#ffffff", stroke: inv ? darker(SYSTEM[t.ag].color) : "#b8bec4", "stroke-width": 2 }, g);
-          const pad = inv ? size * 0.16 : size * 0.08;
+          el("rect", { ...box, fill: inv ? SYSTEM[t.ag].color : "#ffffff", stroke: inv ? darker(SYSTEM[t.ag].color) : "#b8bec4" }, g);
+          const pad = inv ? size * 0.2 : size * 0.14;
           el("image", { href: L.src, x: cx - w / 2 + pad, y: cy - size / 2 + pad, width: w - 2 * pad, height: size - 2 * pad, class: inv ? "inv" : "" }, g);
           return;
         }
-        el("rect", { x: cx - w / 2 + 1, y: cy - size / 2 + 1, width: w - 2, height: size - 2, rx: 2, fill: t.color, stroke: darker(t.color), "stroke-width": 2 }, g);
-        const fs = size * (t.letter.length > 2 ? 0.46 : t.letter.length > 1 ? 0.5 : 0.68), squeeze = t.letter.length > 2; // ACE: squeezed to fit, like the tooltips
-        txt(g, { x: cx, y: cy + fs * 0.36, "font-size": fs, "font-weight": 700, "text-anchor": "middle", fill: "#fff", ...(squeeze ? { textLength: w * 0.74, lengthAdjust: "spacingAndGlyphs" } : {}) }, t.letter);
+        el("rect", { ...box, fill: t.color, stroke: darker(t.color) }, g);
+        const fs = size * (t.letter.length > 2 ? 0.4 : t.letter.length > 1 ? 0.46 : 0.6), squeeze = t.letter.length > 2; // ACE: squeezed to fit, like the tooltips
+        txt(g, { x: cx, y: cy + fs * 0.36, "font-size": fs, "font-weight": 700, "text-anchor": "middle", fill: "#fff", ...(squeeze ? { textLength: w * 0.66, lengthAdjust: "spacingAndGlyphs" } : {}) }, t.letter);
       });
     }
   }

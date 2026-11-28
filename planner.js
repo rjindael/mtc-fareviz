@@ -14,6 +14,41 @@
   const walks = ST.map(() => []);
   for (const [a, b, m] of T.walks) { walks[a].push([b, m]); walks[b].push([a, m]); }
 
+  // ---------- Buses between stations: how often each route runs and how long it takes, not timetables ----------
+  const BUS = T.bus || { ops: {}, routes: [], names: [], pats: [] };
+  const BROUTES = BUS.routes.map(([agency, short, long]) => ({ agency, short, long }));
+  const BUS_SLACK = 3; // buses keep time less well than trains: allow a few minutes more
+  const busAt = ST.map(() => []);
+  BUS.pats.forEach((p, pi) => {
+    const n = p.s.length;
+    p.no = new Set();
+    for (let i = 0; i < (p.x || []).length; i += 2) p.no.add(p.x[i] * 64 + p.x[i + 1]); // stations a train already links
+    p.fareOf = (i, j) => (Array.isArray(p.f) ? p.f[i * n - (i * (i + 1)) / 2 + (j - i - 1)] : p.f);
+    p.s.forEach((s, i) => busAt[s].push([pi, i]));
+  });
+  const dayKind = (dateStr) => [2, 0, 0, 0, 0, 0, 1][new Date(dateStr + "T12:00:00Z").getUTCDay()]; // weekday, Saturday, Sunday
+  // The first bus at or after time t from the route's first stop: [departure, minutes apart], from runs of [first, last, every].
+  function nextRun(runs, t) {
+    for (let i = 0; i < runs.length; i += 3) {
+      const a = runs[i], b = runs[i + 1], every = runs[i + 2];
+      if (b < t) continue;
+      if (t <= a) return [a, every];
+      return [Math.min(b, a + Math.ceil((t - a) / every) * every), every];
+    }
+    return null;
+  }
+  const kindCache = {};
+  function busDays(dateStr) { // today's and yesterday's kind of day
+    if (kindCache[dateStr]) return kindCache[dateStr];
+    const prev = new Date(dateStr + "T12:00:00Z"); prev.setUTCDate(prev.getUTCDate() - 1);
+    return (kindCache[dateStr] = [dayKind(dateStr), dayKind(prev.toISOString().slice(0, 10))]);
+  }
+  function busDeparture(p, days, t) {
+    const today = nextRun(p.d[days[0]], t), late = nextRun(p.d[days[1]], t + 1440);
+    if (late && late[0] >= 1440 && (!today || late[0] - 1440 < today[0])) return [late[0] - 1440, late[1]]; // last night's late buses
+    return today;
+  }
+
   // ---------- Service calendar ----------
   const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
   function activeServices(dateStr) {
@@ -42,7 +77,7 @@
   // ---------- RAPTOR (earliest arrival, by number of rides) ----------
   const ROUNDS = 5, INF = 1e9;
   function raptor(from, to, date, time) {
-    const trips = tripsFor(date), n = ST.length;
+    const trips = tripsFor(date), days = busDays(date), n = ST.length;
     const best = new Array(n).fill(INF);
     const arr = [], par = [];
     let marked = new Set(from);
@@ -78,6 +113,20 @@
           }
         }
       }
+      for (const s of marked) for (const [bpi, i] of busAt[s]) {
+        const p = BUS.pats[bpi], run = busDeparture(p, days, arr[k - 1][s] + p.w[i] - p.o[i]);
+        if (!run) continue;
+        const dep = run[0] + p.o[i];
+        for (let j = i + 1; j < p.s.length; j++) {
+          if (p.no.has(i * 64 + j)) continue;
+          const b = p.s[j], t = dep + p.o[j] - p.o[i] + p.w[j] + BUS_SLACK;
+          if (t < arr[k][b] && t < target()) {
+            arr[k][b] = t; best[b] = Math.min(best[b], t);
+            par[k][b] = { kind: "bus", bpi, from: i, to: j, dep, every: run[1] };
+            next.add(b);
+          }
+        }
+      }
       marked = next;
       relaxWalks(k, marked);
     }
@@ -102,6 +151,19 @@
         s = p.from;
         continue;
       }
+      if (p.kind === "bus") {
+        const bp = BUS.pats[p.bpi], from = bp.s[p.from];
+        legs.unshift({
+          kind: "bus", agency: BROUTES[bp.r].agency, route: BROUTES[bp.r],
+          from: ST[from].id, to: ST[s].id, dep: p.dep, arr: res.arr[k][s], every: p.every,
+          ride: bp.o[p.to] - bp.o[p.from], walkIn: bp.w[p.from], walkOut: bp.w[p.to],
+          fromStop: BUS.names[bp.n[p.from]], toStop: BUS.names[bp.n[p.to]], fare: bp.fareOf(p.from, p.to),
+          stops: [ST[from].id, ST[s].id],
+        });
+        s = from;
+        k--;
+        continue;
+      }
       const pat = PATS[p.pi], r = ROUTES[pat.r], t = p.trip;
       legs.unshift({
         kind: "ride", agency: r.agency, route: r, headsign: t[2],
@@ -121,9 +183,11 @@
     for (let k = 0; k < res.arr.length; k++) for (const t of to) if (res.arr[k][t] < bestT - 0.5) { bestT = res.arr[k][t]; bestK = k; bestTo = t; }
     if (bestK < 0) return null;
     let legs = rebuild(res, bestK, bestTo);
-    if (!legs.some((l) => l.kind === "ride")) return null;
+    if (!legs.some(isRide)) return null;
     return legs;
   }
+
+  const isRide = (l) => l.kind === "ride" || l.kind === "bus";
 
   // ---------- Fares ----------
   const RIDER = { adult: 0, youth: 1, senior: 2, disabled: 3, start: 4, child: 5 };
@@ -177,23 +241,34 @@
     }
     return { adult, paid, note };
   }
+  // A bus, or a run of one operator's buses and trains (Muni, VTA) on one fare: the highest fare among them.
+  function priceBus(legs, rider) {
+    const fares = legs.map((l) => (l.kind === "bus" ? l.fare : T.fares[l.agency] && T.fares[l.agency].flat));
+    const bus = legs.find((l) => l.kind === "bus"), op = BUS.ops[bus.agency];
+    if (fares.some((f) => f == null)) return { adult: null, paid: null, note: `${op.name} doesn't publish its fares in its data. Check with ${op.name}.` };
+    const adult = Math.max(...fares), muni = op.group === "MUNI";
+    const paid = rider === "adult" ? adult : rider === "child" || (muni && rider === "youth") ? 0 : halfOff(adult);
+    return { adult, paid, note: bus.route.short ? "Route " + bus.route.short : "" };
+  }
   function zoneNote(a, b) {
     const n = Math.abs(Number(a) - Number(b)) + 1;
     return Number.isFinite(n) ? `${n} zone${n > 1 ? "s" : ""}` : "";
   }
 
   function fareFor(legs, rider) {
-    const rides = legs.filter((l) => l.kind === "ride");
+    const rides = legs.filter(isRide);
     const groups = [];
+    // Trains of one system share a fare, as do one operator's buses (and Muni's and VTA's buses with their trains).
+    const fareKey = (l) => (l.kind === "bus" ? BUS.ops[l.agency].group || "bus:" + l.agency : l.agency);
     for (const l of rides) {
-      const g = groups[groups.length - 1];
-      if (g && g.agency === l.agency && (l.agency === "BART" || l.agency === "CT" || l.agency === "SMART" || l.agency === "VTA" || l.agency === "MUNI")) g.legs.push(l);
-      else groups.push({ agency: l.agency, legs: [l] });
+      const g = groups[groups.length - 1], k = fareKey(l);
+      if (g && g.key === k && (l.kind === "bus" || g.bus || ["BART", "CT", "SMART", "VTA", "MUNI"].includes(k))) { g.legs.push(l); if (l.kind === "bus") { g.bus = true; g.agency = l.agency; } }
+      else groups.push({ key: k, agency: l.agency, legs: [l], bus: l.kind === "bus" });
     }
     const items = [];
     let total = 0, complete = true, lastTap = null;
     groups.forEach((g, i) => {
-      const p = priceGroup(g.agency, g.legs, rider);
+      const p = g.bus ? priceBus(g.legs, rider) : priceGroup(g.agency, g.legs, rider);
       const from = g.legs[0].from, to = g.legs[g.legs.length - 1].to;
       if (p.paid == null) { complete = false; items.push({ agency: g.agency, from, to, amount: null, note: p.note }); lastTap = null; return; }
       items.push({ agency: g.agency, from, to, amount: p.paid, adult: p.adult, note: p.note });
@@ -219,16 +294,16 @@
     for (let guard = 0; guard < 40 && t < opts.time + 1440; guard++) {
       const legs = earliest(from, to, date, t);
       if (!legs) break;
-      const fi = legs.findIndex((l) => l.kind === "ride"), firstRide = legs[fi];
-      let clock = firstRide.dep;
+      const fi = legs.findIndex(isRide), firstRide = legs[fi];
+      let clock = firstRide.dep - (firstRide.kind === "bus" ? firstRide.walkIn : 0);
       for (let i = fi - 1; i >= 0; i--) { legs[i].arr = clock; legs[i].dep = clock -= legs[i].minutes; }
-      const dep = legs[0].dep, arr = legs[legs.length - 1].arr;
+      const dep = legs[0].dep - (legs[0].kind === "bus" ? legs[0].walkIn : 0), arr = legs[legs.length - 1].arr;
       const key = firstRide.dep + "|" + arr;
       if (!seen.has(key)) {
         seen.add(key);
         if (!opts.arriveBy || arr <= opts.time) {
           if (out.length && out[out.length - 1].arr >= arr) out.pop();
-          out.push({ dep, arr, minutes: arr - dep, transfers: legs.filter((l) => l.kind === "ride").length - 1, legs, fare: fareFor(legs, rider) });
+          out.push({ dep, arr, minutes: arr - dep, transfers: legs.filter(isRide).length - 1, legs, fare: fareFor(legs, rider) });
         } else if (opts.arriveBy) break;
       }
       if (!opts.arriveBy && out.length >= want) break;
@@ -250,7 +325,7 @@
     return { running, next };
   }
 
-  const api = { stations: () => ST, station: (id) => ST[IX[id]], plan, fareFor, runningAt, feeds: T.feeds };
+  const api = { stations: () => ST, station: (id) => ST[IX[id]], plan, fareFor, runningAt, feeds: T.feeds, busOps: BUS.ops };
   root.Planner = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

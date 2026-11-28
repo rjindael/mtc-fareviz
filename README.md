@@ -10,6 +10,7 @@ Interactive Bay Area transit web app for planning and financing trips (including
   - Choose a date, a time, and whether to depart at or arrive by it.
   - Add a return trip, and page through departures across the whole day.
   - Trips can mix systems, and transfers include walking time.
+  - Local buses link stations the rail and ferry lines don't: AC Transit, Muni, VTA, SamTrans, Golden Gate Transit, County Connection, Tri Delta Transit, Wheels, Emery Go-Round, Marin Transit and SolTrans. Buses aren't drawn on the map. Their times are estimates from how often each route runs.
 - **What's running now.** Tick "Only show what's running at this time" to fade every line that isn't running at the planner's date and time. A panel lists what's stopped, when it next runs, and other ways to make the trip (Owl and All Nighter buses, SamTrans ECR and so on).
 - **Detailed fares.**
   - BART fares are split into base fare, distance, Transbay Tube, Daly City and San Mateo County surcharges, and SFO/OAK premiums. Surcharges a trip pays are marked on the map.
@@ -28,6 +29,7 @@ Interactive Bay Area transit web app for planning and financing trips (including
 | BART fares | [BART GTFS](https://www.bart.gov/schedules/developers/gtfs) fare table | `tools/build_data.py` → `data.js` |
 | BART map | BART's system map PDF | `tools/build_map.py` → `map.js` |
 | Schedules and fares | Official GTFS feeds from BART, Caltrain, VTA, SFMTA (Muni), SMART, SF Bay Ferry, Golden Gate Transit, Amtrak and ACE (via 511 / Mobility Database) | `tools/build_transit.py` → `transit.js` |
+| Bus connections between stations | GTFS feeds from each bus operator (the ones 511 serves only with an API key come from the [Mobility Database](https://mobilitydatabase.org)'s copies) | `tools/build_transit.py` → `transit.js` |
 | Positions of other systems on the map | Hand-tuned schematic layout | `tools/build_overlay.py` → `overlay.js` |
 
 ### Fare notes
@@ -38,6 +40,8 @@ Interactive Bay Area transit web app for planning and financing trips (including
 - **Golden Gate Ferry:** fares are from Golden Gate's 2026 ferry fare card (`GGF_FARES` in `tools/build_transit.py`).
 - **Capitol Corridor and ACE:** neither accepts Clipper or publishes a fare table this tool can use, so their legs show the schedule and say the fare varies.
 - **Discounts:** where a feed has no rider categories, discount fares are taken as half the adult fare.
+- **Buses:** fares come from each operator's feed. Muni and VTA buses share one fare with Muni Metro and VTA light rail. Marin Transit's feed doesn't say which fare is which, so its $2 local fare is used. Where a feed has no fares, the leg says to check with the operator.
+- **Bus timetables:** only the stops near stations are kept, with each route's typical travel time and how often it runs through the day. Rides between stations that a train or ferry already links directly are left out, so operators whose buses only run alongside SMART or between towns without stations (WestCAT, FAST, Napa VINE, Petaluma Transit, Santa Rosa CityBus, Sonoma County Transit, SolanoExpress) add nothing yet. Feeds whose timetable has ended are still used and marked as possibly out of date; ones that ended over a year ago (Union City Transit's) are left out.
 
 ## Project layout
 
